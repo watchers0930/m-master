@@ -10,7 +10,7 @@ export const CRON_EXPECTATIONS: Record<string, CronExpectation> = {
   "seo-resume": { label: "SEO 결과 수거(15분)", maxGapMinutes: 60 },
   "schedule-publish": { label: "예약 발행(15분)", maxGapMinutes: 60 },
   "content-generate": { label: "초안 생성(매일 09~11시)", maxGapMinutes: 28 * 60 },
-  "visibility-track": { label: "GEO 수집(매일 09시)", maxGapMinutes: 26 * 60 },
+  "visibility-track": { label: "GEO 수집(매일 09~12시, 15분)", maxGapMinutes: 26 * 60 },
   "strategy-refresh": { label: "주간 전략(월요일 새벽 KST)", maxGapMinutes: 8 * 24 * 60 },
   "topics-refresh": { label: "주간 토픽(월요일 아침 KST)", maxGapMinutes: 8 * 24 * 60 },
   "ops-report": { label: "운영 아침 보고서(매일 08시)", maxGapMinutes: 26 * 60 },

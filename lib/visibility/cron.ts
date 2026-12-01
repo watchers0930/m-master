@@ -2,7 +2,7 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { PLAN_LIMITS, type PlanKey } from "@/lib/billing/limits";
 import { capture } from "./track";
-import { kstDate, periodRange, retryDelayMs } from "./run-key";
+import { periodRange, retryDelayMs } from "./run-key";
 import type { Frequency } from "@/types/visibility";
 import { CAPTURE_LEASE_MS, expireUnrecoverablePending } from "./pending";
 import { ENGINE_IDS } from "@/lib/market/constants";
@@ -10,12 +10,9 @@ export function dueQueries(
   frequency: Frequency | undefined,
   now: Date,
 ): Prisma.VisibilityQueryWhereInput {
-  const monday = new Date(`${kstDate(now)}T00:00:00Z`).getUTCDay() === 1;
-  const frequencies: Frequency[] = frequency
-    ? [frequency]
-    : monday
-      ? ["daily", "weekly"]
-      : ["daily"];
+  // 주간 질문도 매일 대상에 넣는다 — 이번 주(periodRange)에 이미 모은 엔진은 아래 none 조건이 거른다.
+  // 월요일에만 넣으면 그날 limit·40초 예산으로 못 끝낸 질문이 그 주 내내 빠졌다(운영 11-30 주: 21개 중 3개만 수집).
+  const frequencies: Frequency[] = frequency ? [frequency] : ["daily", "weekly"];
   return {
     active: true,
     AND: [{ OR: [{ nextAttemptAt: null }, { nextAttemptAt: { lte: now } }] }],
@@ -103,9 +100,9 @@ export async function captureBatch(input: {
       });
     };
     // Worst-case one query: two waves, four bounded HTTP operations + one judge per wave.
+    // 시간 예산 초과는 실패가 아니다 — 기록을 건드리지 않아 다음 실행에서 맨 앞(lastCheckedAt 오래된 순)으로 다시 잡힌다.
     if (Date.now() - started > 40000) {
       counts.skipped++;
-      await defer();
       continue;
     }
     const config = configs.get(query.ownerId);
