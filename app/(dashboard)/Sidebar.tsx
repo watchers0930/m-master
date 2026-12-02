@@ -53,6 +53,8 @@ export function Sidebar() {
         <div className="sb-url">minteq.vercel.app</div>
       </div>
 
+      {/* 메뉴만 스크롤 — 로고와 하단 계정 영역은 고정(화면이 낮아도 아래 메뉴가 잘리지 않게) */}
+      <nav className="sb-nav">
       <div className="sb-section">
         <div className="sb-label">메인</div>
         <Link href="/home" prefetch={false} className={`sb-item${active('/home') ? ' active' : ''}`}>
@@ -200,6 +202,8 @@ export function Sidebar() {
           과금/플랜
         </Link>
       </div>
+
+      </nav>
 
       <div className="sb-bottom">
         <div className="sb-avatar">{session?.user?.name?.[0] ?? 'M'}</div>
