@@ -2,6 +2,7 @@ import type { Prisma } from "@prisma/client";
 import { PLAN_LIMITS, type PlanKey } from "@/lib/billing/limits";
 import { VisibilityError } from "./http";
 import { expireUnrecoverablePending } from "./pending";
+import { settleUncertainReservations } from "./uncertain-settle";
 // Conservative reservation for every in-flight paid engine and its optional judge.
 export const CAPTURE_RESERVE_KRW = 1000;
 /** 무료 엔진(네이버 AI 브리핑 — SerpApi 무료 요금제, 원화 비용 0)은 판정 모델(gpt-4o-mini) 비용만 예약한다. */
@@ -38,6 +39,7 @@ export async function checkCaptureBudget(
   let spend: number, pending: number;
   try {
     await expireUnrecoverablePending(tx, ownerId);
+    await settleUncertainReservations(tx, ownerId);
     const total = await tx.costLedger.aggregate({
       where: { ownerId, occurredAt: { gte: monthStartKst() } },
       _sum: { krw: true },

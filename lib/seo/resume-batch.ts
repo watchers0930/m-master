@@ -2,6 +2,7 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { processAudit } from "./audit";
 import { ABANDONED_AUDIT_MS, abandonedAuditTasks } from "./reservations";
+import { settleUncertainForAllOwners } from "@/lib/visibility/uncertain-sweep";
 
 const ACTIVE = ["pending", "claimed", "submitted"] as const;
 const SETTLED = ["completed", "partial", "failed", "skipped", "uncertain"] as const;
@@ -54,6 +55,8 @@ function settledCount(auditId: string) {
 export async function resumeBatch(input: { limit: number; passes: number }) {
   const start = Date.now();
   const deadline = start + HARD_CEILING_MS;
+  // 과금 여부 모르는 예약금을 원장으로 확정(무과금 DB 작업) — 매달 예산 영구 점유 방지.
+  const uncertain = await settleUncertainForAllOwners();
   const eligibleTask: Prisma.SeoTaskWhereInput = {
     status: { in: [...ACTIVE] },
     AND: [{ OR: [{ vendorTaskId: { not: null } }, { resultCheckpoint: { not: Prisma.DbNull } }] }],
@@ -141,5 +144,5 @@ export async function resumeBatch(input: { limit: number; passes: number }) {
     processed.push({ auditId: audit.id, passes, collected: settled - before, error });
   }
 
-  return { scanned: audits.length, processed, durationMs: Date.now() - start };
+  return { scanned: audits.length, processed, uncertain, durationMs: Date.now() - start };
 }

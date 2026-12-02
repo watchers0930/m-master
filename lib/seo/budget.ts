@@ -1,6 +1,7 @@
 import type { Prisma } from "@prisma/client";
 import { PLAN_LIMITS, type PlanKey } from "@/lib/billing/limits";
 import { monthStartKst, pendingReservedKrw } from "@/lib/visibility/budget";
+import { settleUncertainReservations } from "@/lib/visibility/uncertain-settle";
 import { VisibilityError } from "@/lib/visibility/http";
 import { usdToKrw } from "@/lib/external/dataforseo";
 // Deployment supplies a reviewed per-operation USD ceiling and supported markets.
@@ -50,6 +51,8 @@ export async function checkSeoBudget(
   extra = 0,
 ) {
   try {
+    // 미확정 예약금을 원장으로 옮긴 뒤 지출을 읽는다(같은 금액이 지출·예약 어디에도 빠지지 않게).
+    await settleUncertainReservations(tx, ownerId);
     const [settings, total, pending] = await Promise.all([
       tx.setting.findUnique({
         where: { ownerId },
