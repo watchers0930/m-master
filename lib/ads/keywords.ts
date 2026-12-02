@@ -18,9 +18,8 @@ import { prisma } from "@/lib/prisma";
 import type { NaverAdsClient } from "@/lib/external/naver-searchad";
 import { naverKeywordToolSchema, type NaverKeywordRow } from "@/schemas/ads";
 import { unexpectedNaverResponse } from "./http";
-import {
-  collapseKeyword as collapse, isValidKeywordPhrase, isValidSeedText, keywordDedupeKey as dedupeKey, MAX_KEYWORD_LENGTH, relevanceTier,
-} from "./keyword-text";
+import { collapseKeyword as collapse, isValidKeywordPhrase, keywordDedupeKey as dedupeKey, relevanceTier, sanitizeSeeds } from "./keyword-text";
+export { sanitizeSeeds };
 
 export type KeywordStat = {
   keyword: string;
@@ -42,22 +41,6 @@ const COMP_IDX: Readonly<Record<string, KeywordStat["compIdx"]>> = {
   낮음: "낮음", 중간: "중간", 높음: "높음", low: "낮음", mid: "중간", middle: "중간", medium: "중간", high: "높음",
 };
 
-/** 씨앗 정제: NFC·trim·공백 제거(네이버가 공백 힌트를 거부하는지는 미검증 — 안전한 쪽), 빈 값·40자 초과·한글/영문/숫자 외 문자 제외,
- *  대소문자 무시 중복 제거. 입력 순서를 유지한다. */
-export function sanitizeSeeds(raw: readonly unknown[]): string[] {
-  const seen = new Set<string>();
-  const out: string[] = [];
-  for (const value of raw) {
-    if (typeof value !== "string") continue;
-    const seed = collapse(value).replace(/ /g, "");
-    if (!seed || seed.length > MAX_KEYWORD_LENGTH || !isValidSeedText(seed)) continue;
-    const key = seed.toLowerCase();
-    if (seen.has(key)) continue;
-    seen.add(key);
-    out.push(seed);
-  }
-  return out;
-}
 
 // 수치(명세는 모두 string 선언): 유한한 음이 아닌 숫자, 또는 trim 후 /^\d+(\.\d+)?$/인 정규 숫자 문자열 → 숫자.
 // 조회수의 "< 10"(공백 무관)은 null + lt10. 그 밖(음수·NaN·Infinity로 변환되는 긴 숫자열·"1,200"·"1e3"·"abc")은 null — 조용히 0으로 만들지 않는다.
@@ -100,8 +83,18 @@ export type ResearchOptions = { /** 수동 씨앗 원문 — 있으면 이 씨�
 export async function researchKeywords(client: NaverAdsClient, seeds: readonly string[], options: ResearchOptions = {}): Promise<KeywordStat[]> {
   const hints = sanitizeSeeds(seeds).slice(0, MAX_SEEDS);
   const tierOf = options.relevantTo ? relevanceTier(options.relevantTo) : () => 1;
-  const seen = new Set<string>();
   const stats: { stat: KeywordStat; tier: number }[] = [];
+  for (const stat of await fetchStats(client, hints)) {
+    const tier = tierOf(stat.keyword);
+    if (tier > 0) stats.push({ stat, tier });
+  }
+  return stats.sort((a, b) => b.tier - a.tier || byVolume(a.stat, b.stat)).slice(0, MAX_RESULTS).map((s) => s.stat);
+}
+
+/** 힌트를 5개씩 순차 조회해 검증·정제한 통계(정규화 키워드로 중복 제거, 먼저 본 것 유지). 배치 하나라도 실패하면 그대로 던진다. */
+async function fetchStats(client: Pick<NaverAdsClient, "get">, hints: readonly string[]): Promise<KeywordStat[]> {
+  const seen = new Set<string>();
+  const stats: KeywordStat[] = [];
   for (let i = 0; i < hints.length; i += HINTS_PER_CALL) {
     const batch = hints.slice(i, i + HINTS_PER_CALL);
     const parsed = naverKeywordToolSchema.safeParse(await client.get("/keywordstool", { hintKeywords: batch.join(","), showDetail: 1 }));
@@ -110,18 +103,34 @@ export async function researchKeywords(client: NaverAdsClient, seeds: readonly s
       const stat = toStat(row);
       if (!stat || seen.has(dedupeKey(stat.keyword))) continue;
       seen.add(dedupeKey(stat.keyword));
-      const tier = tierOf(stat.keyword);
-      if (tier > 0) stats.push({ stat, tier });
+      stats.push(stat);
     }
   }
-  return stats.sort((a, b) => b.tier - a.tier || byVolume(a.stat, b.stat)).slice(0, MAX_RESULTS).map((s) => s.stat);
+  return stats;
+}
+
+/**
+ * 요청한 키워드 자체의 통계만 돌려준다(SEO 네이버 검색량 — lib/seo/naver-volume.ts). 키 = keywordDedupeKey(띄어쓰기·대소문자 무시).
+ * researchKeywords와 달리 연관 키워드·상위 200 자르기가 없다 — 검색량이 작은 요청 키워드가 잘려 나가지 않게.
+ * 도구가 돌려주지 않은 키워드는 결과에 없다(실패가 아니라 '데이터 없음').
+ */
+export async function lookupKeywordStats(client: Pick<NaverAdsClient, "get">, keywords: readonly string[]): Promise<Map<string, KeywordStat>> {
+  const hints = sanitizeSeeds(keywords).slice(0, MAX_SEEDS);
+  const wanted = new Set(hints.map(dedupeKey));
+  const found = new Map<string, KeywordStat>();
+  for (const stat of await fetchStats(client, hints)) {
+    const key = dedupeKey(stat.keyword);
+    if (wanted.has(key)) found.set(key, stat);
+  }
+  return found;
 }
 
 const strategyKeywordsSchema = z.array(z.object({ keyword: z.string() })).max(SEO_SEED_TAKE);
 
 async function seoSeeds(ownerId: string, domainId: string): Promise<string[]> {
   const rows = await prisma.seoKeyword.findMany({
-    where: { domainId, domain: { ownerId } },
+    // 구글 행만 — 네이버 검색량 행(engine=naver)은 수치 규모가 달라 섞으면 씨앗 순서가 조용히 바뀐다(지출로 이어지는 경로).
+    where: { domainId, engine: "google", domain: { ownerId } },
     select: { keyword: true },
     orderBy: [{ searchVolume: { sort: "desc", nulls: "last" } }, { id: "asc" }],
     take: SEO_SEED_TAKE,

@@ -33,7 +33,7 @@ export function estimate(operation: string, units = 1): number {
   }
 }
 export function supported(operation: string, market: string) {
-  if (operation === "naver_volume") return false;
+  if (operation === "naver_volume") return market === "ko-KR";
   try {
     const c = JSON.parse(process.env.SEO_VERIFIED_PRICING_JSON ?? "{}");
     return (

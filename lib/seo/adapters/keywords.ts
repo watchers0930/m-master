@@ -62,16 +62,11 @@ export function parseKeywords(
       : results;
   const metrics: Metric[] = [],
     observations: Observation[] = [];
-  // 네이버 볼륨만 요청한 키워드로 거른다. 구글 광고 키워드는 씨앗을 넣어 받은 관련 검색어 전체가 결과다.
-  const wanted =
-    operation === "naver_volume" && input.keywords?.length
-      ? new Set(input.keywords.map((v) => v.normalize("NFKC").toLowerCase()))
-      : null;
   for (const value of rows.slice(0, 100)) {
     const row = object(value),
       data = operation === "labs_ranked" ? object(row.keyword_data) : row;
     const keyword = text(data.keyword, 200)?.normalize("NFKC").trim();
-    if (!keyword || (wanted && !wanted.has(keyword.toLowerCase()))) continue;
+    if (!keyword) continue;
     const info = operation === "labs_ranked" ? object(data.keyword_info) : data;
     const raw = info.competition;
     const numeric = number(raw);

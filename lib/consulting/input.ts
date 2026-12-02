@@ -65,10 +65,11 @@ export async function collectInput(ownerId: string, domain: {
                         select: { id: true, technicalScore: true, coverage: true, completedAt: true, checks: true } });
                     const latest = await tx.seoAudit.findFirst({ where: { ...where, scope: "full", createdAt: { lte: to } },
                         orderBy: [{ createdAt: "desc" }, { id: "asc" }], select: { status: true, createdAt: true } });
-                    const keywords = await tx.seoKeyword.findMany({ where: { ...where, reservationOnly: false, metricsUpdatedAt: { lte: to } },
+                    // 구글 행만 — 증거에 엔진 표시가 없어 네이버 검색량 행(engine=naver)이 섞이면 같은 키워드가 다른 수치로 두 번 들어간다.
+                    const keywords = await tx.seoKeyword.findMany({ where: { ...where, engine: "google", reservationOnly: false, metricsUpdatedAt: { lte: to } },
                         select: { id: true, keyword: true, searchVolume: true, volumeScale: true, volumePeriod: true, metricsUpdatedAt: true },
                         orderBy: [{ metricsUpdatedAt: "desc" }, { id: "asc" }], take: 50 });
-                    const total = await tx.seoKeyword.count({ where: { ...where, reservationOnly: false, metricsUpdatedAt: { lte: to } } });
+                    const total = await tx.seoKeyword.count({ where: { ...where, engine: "google", reservationOnly: false, metricsUpdatedAt: { lte: to } } });
                     snapshot.selection.push({ source: "seo_keywords", total, selected: keywords.length, limit: 50, rule: "latest metricsUpdatedAt then id" });
                     const rankingWhere = Prisma.sql `r.domain_id=${domain.id} AND r.market=${domain.market}
             AND r.captured_at >= ${utcTimestamp(from)} AND r.captured_at <= ${utcTimestamp(to)}

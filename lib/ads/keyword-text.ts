@@ -54,3 +54,20 @@ export function relevanceTier(seeds: readonly unknown[]): (keyword: string) => 0
     return sharesToken ? 2 : 1;
   };
 }
+
+/** 씨앗 정제: NFC·trim·공백 제거(네이버가 공백 힌트를 거부하는지는 미검증 — 안전한 쪽), 빈 값·40자 초과·한글/영문/숫자 외 문자 제외,
+ *  대소문자 무시 중복 제거. 입력 순서를 유지한다. */
+export function sanitizeSeeds(raw: readonly unknown[]): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const value of raw) {
+    if (typeof value !== "string") continue;
+    const seed = collapseKeyword(value).replace(/ /g, "");
+    if (!seed || seed.length > MAX_KEYWORD_LENGTH || !isValidSeedText(seed)) continue;
+    const key = seed.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(seed);
+  }
+  return out;
+}

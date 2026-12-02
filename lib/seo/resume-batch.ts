@@ -2,6 +2,7 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { processAudit } from "./audit";
 import { ABANDONED_AUDIT_MS, abandonedAuditTasks } from "./reservations";
+import { FREE_OPERATIONS } from "./adapters/metric-contract";
 import { settleUncertainForAllOwners } from "@/lib/visibility/uncertain-sweep";
 
 const ACTIVE = ["pending", "claimed", "submitted"] as const;
@@ -19,7 +20,7 @@ function collectableCount(auditId: string) {
     where: {
       auditId,
       status: { in: [...ACTIVE] },
-      AND: [{ OR: [{ vendorTaskId: { not: null } }, { resultCheckpoint: { not: Prisma.DbNull } }] }],
+      AND: [{ OR: [{ vendorTaskId: { not: null } }, { resultCheckpoint: { not: Prisma.DbNull } }, { operation: { in: FREE_OPERATIONS } }] }],
       OR: [{ leaseUntil: null }, { leaseUntil: { lte: new Date() } }],
     },
   });
@@ -59,7 +60,7 @@ export async function resumeBatch(input: { limit: number; passes: number }) {
   const uncertain = await settleUncertainForAllOwners();
   const eligibleTask: Prisma.SeoTaskWhereInput = {
     status: { in: [...ACTIVE] },
-    AND: [{ OR: [{ vendorTaskId: { not: null } }, { resultCheckpoint: { not: Prisma.DbNull } }] }],
+    AND: [{ OR: [{ vendorTaskId: { not: null } }, { resultCheckpoint: { not: Prisma.DbNull } }, { operation: { in: FREE_OPERATIONS } }] }],
     OR: [{ leaseUntil: null }, { leaseUntil: { lte: new Date() } }],
   };
   const audits = await prisma.seoAudit.findMany({

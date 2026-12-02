@@ -27,6 +27,7 @@ import {
   type FrozenInput,
 } from "./adapters/types";
 import { publicHost } from "./input";
+import { executeNaverVolume } from "./naver-volume";
 function normalize(
   task: SeoTask,
   response: VendorEnvelope,
@@ -41,7 +42,7 @@ function normalize(
   if (task.operation === "kw_difficulty") return parseDifficulty(response, input);
   if (task.operation === "kw_demand") return parseDemand(response, input);
   if (task.operation === "kw_ads") return parseAds(response, input);
-  if (["labs_ranked", "keywords_for_site", "naver_volume"].includes(task.operation)) return parseKeywords(response, task.operation, input);
+  if (["labs_ranked", "keywords_for_site"].includes(task.operation)) return parseKeywords(response, task.operation, input);
   throw new Error("unsupported_operation");
 }
 export async function executeTask(
@@ -62,6 +63,11 @@ export async function executeTask(
       return;
     }
     const input = task.frozenInput as unknown as FrozenInput;
+    // 네이버 검색량은 DataForSEO가 아니라 연결된 검색광고 계정의 키워드 도구(무료)로 수집한다.
+    if (task.operation === "naver_volume") {
+      await executeNaverVolume(task, input);
+      return;
+    }
     if (!task.vendorTaskId) await publicHost(input.host);
     const request = task.operation === "kw_difficulty" ? difficultyRequest(input)
       : task.operation === "kw_demand" ? demandRequest(input)

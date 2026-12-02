@@ -1,4 +1,4 @@
-import { isMetricOperation, metricUnits } from "./adapters/metric-contract";
+import { isFreeOperation, isMetricOperation, metricUnits } from "./adapters/metric-contract";
 import { PLAN_LIMITS, type PlanKey } from "@/lib/billing/limits";
 import type { Prisma } from "@prisma/client";
 import { notFound, VisibilityError } from "@/lib/visibility/http";
@@ -63,7 +63,7 @@ export function taskPlan(
     operation,
     itemKey,
     frozenInput: input,
-    reservedKrw: estimate(operation, units),
+    reservedKrw: isFreeOperation(operation) ? 0 : estimate(operation, units),
     status: "pending",
   };
 }
@@ -199,10 +199,7 @@ export async function buildPlans(
         keywords: config.keywords,
       }),
     );
-    if (config.market === "ko-KR")
-      tasks.push(
-        taskPlan("naver_volume", "-", { ...input, keywords: config.keywords }),
-      );
+    // 네이버 검색량은 키워드 발견이 끝난 뒤 예약한다(lib/seo/metric-scheduling.ts) — 발견한 키워드가 조회 대상이라서.
   }
   tasks.push(...(await rankPlans(tx, ownerId, config, plan)));
   return tasks;

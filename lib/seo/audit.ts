@@ -13,6 +13,7 @@ import type { AuditScope } from "@/types/seo";
 import { publicHost } from "./input";
 import { filterHash } from "./pagination";
 import { checkSeoBudget } from "./budget";
+import { FREE_OPERATIONS } from "./adapters/metric-contract";
 import {
   buildPlans,
   taskData,
@@ -205,7 +206,8 @@ export async function nextTasks(ownerId: string, id: string, collectOnly: boolea
   const order = [{ updatedAt: "asc" as const }, { createdAt: "asc" as const }, { id: "asc" as const }];
   const collect = (
     await prisma.seoTask.findMany({
-      where: { ...base, AND: [{ OR: [{ vendorTaskId: { not: null } }, { resultCheckpoint: { not: Prisma.DbNull } }] }] },
+      // 무료 작업(네이버 검색량)도 무과금이라 수거와 같은 종류로 고른다 — 유료 제출의 예산·단가 거절에 함께 되돌려지지 않고, 크론도 실행한다.
+      where: { ...base, AND: [{ OR: [{ vendorTaskId: { not: null } }, { resultCheckpoint: { not: Prisma.DbNull } }, { operation: { in: FREE_OPERATIONS } }] }] },
       select: { id: true },
       orderBy: order,
       take: 2,
@@ -214,7 +216,7 @@ export async function nextTasks(ownerId: string, id: string, collectOnly: boolea
   if (collectOnly) return collect;
   const submit = (
     await prisma.seoTask.findMany({
-      where: { ...base, vendorTaskId: null, resultCheckpoint: { equals: Prisma.DbNull } },
+      where: { ...base, vendorTaskId: null, resultCheckpoint: { equals: Prisma.DbNull }, operation: { notIn: FREE_OPERATIONS } },
       select: { id: true },
       orderBy: order,
       take: 2,

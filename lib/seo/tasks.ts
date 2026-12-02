@@ -7,6 +7,7 @@ import { checkSeoFeature } from "@/lib/billing/limits";
 import { trackCost } from "@/lib/cost/tracker";
 import { VisibilityError } from "@/lib/visibility/http";
 import { checkSeoBudget, estimate, supported } from "./budget";
+import { isFreeOperation } from "./adapters/metric-contract";
 import {
   checkpointSchema,
   type Checkpoint,
@@ -77,7 +78,19 @@ async function claimInTransaction(
     })) >= 2
   )
     return null;
-  if (!task.vendorTaskId && !task.resultCheckpoint) {
+  if (!task.vendorTaskId && !task.resultCheckpoint && isFreeOperation(task.operation)) {
+    // 무료 작업은 유료 결과 수거와 같은 묶음으로 점유된다 — 플랜 거절을 던지면 그 수거까지 되돌려지므로 던지지 않고 건너뜀으로 끝낸다.
+    try {
+      checkSeoFeature(plan);
+    } catch (error) {
+      if (!(error instanceof VisibilityError)) throw error;
+      await tx.seoTask.updateMany({
+        where: { id, ownerId, claimVersion: task.claimVersion, status: task.status },
+        data: { status: "skipped", failReason: "현재 플랜에서는 수집하지 않는 작업입니다.", reservedKrw: 0, leaseUntil: null, claimVersion: { increment: 1 } },
+      });
+      return null;
+    }
+  } else if (!task.vendorTaskId && !task.resultCheckpoint) {
     checkSeoFeature(plan);
     const units = metricUnits(task.operation, input);
     const reserve = estimate(task.operation, units);
@@ -228,8 +241,12 @@ export async function taskResult(task: SeoTask, result: Checkpoint) {
         result.observations,
         plan,
         task.auditId,
-        task.operation === "keywords_for_site" ? "keywords_for_site" : null,
+        task.operation === "keywords_for_site" ? "keywords_for_site" : task.operation === "naver_volume" ? "naver_searchad" : null,
       );
+      // 키워드 한도로 새 네이버 행을 만들지 못하면 조용히 '완료'로 두지 않는다(구글 발견 경로의 기존 동작은 그대로).
+      const dropped = task.operation === "naver_volume"
+        ? result.metrics.filter((m) => !ids.has(`${m.engine}:${normalizedKeyword(m.keyword)}`)).length
+        : 0;
       const rankings = result.observations.flatMap((row) => {
         const keywordId = ids.get(
           `${row.engine}:${normalizedKeyword(row.keyword)}`,
@@ -248,14 +265,15 @@ export async function taskResult(task: SeoTask, result: Checkpoint) {
       await tx.seoTask.update({
         where: { id: task.id },
         data: {
-          status: result.issues?.length ? "partial" : result.pageFailures.length
+          status: dropped || result.issues?.length ? "partial" : result.pageFailures.length
             ? result.pages.length
               ? "partial"
               : "failed"
             : "completed",
           leaseUntil: null,
           reservedKrw: 0,
-          failReason: result.issues?.length ? "일부 지표를 수집하지 못했습니다." : result.pageFailures.length
+          failReason: dropped ? `키워드 한도에 도달해 네이버 검색량 ${dropped}개를 저장하지 못했습니다.`
+            : result.issues?.length ? "일부 지표를 수집하지 못했습니다." : result.pageFailures.length
             ? "일부 URL 수집에 실패했습니다."
             : null,
           resultCheckpoint: result as unknown as Prisma.InputJsonValue,

@@ -1,4 +1,5 @@
 import { Prisma } from "@prisma/client";
+import { FREE_OPERATIONS } from "./adapters/metric-contract";
 /** A crashed worker may have submitted before receiving an ID. Never automatically re-POST. */
 export async function recoverExpired(
   tx: Prisma.TransactionClient,
@@ -25,6 +26,11 @@ export async function recoverExpired(
     status: "submitted",
     OR: [{ leaseUntil: null }, { leaseUntil: { lte: new Date() } }],
   };
+  // 무료 작업(네이버 검색량)은 중단돼도 과금이 없다 — '과금 미확정'으로 묶지 않고 다시 대기로 돌려 다음 실행이 재조회한다.
+  await tx.seoTask.updateMany({
+    where: { ...expired, vendorTaskId: null, resultCheckpoint: { equals: Prisma.DbNull }, operation: { in: FREE_OPERATIONS } },
+    data: { status: "pending", leaseUntil: null, claimVersion: { increment: 1 } },
+  });
   await tx.seoTask.updateMany({
     where: {
       ...expired,

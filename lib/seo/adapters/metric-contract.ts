@@ -6,6 +6,9 @@ export const NEW_METRIC_KEYWORD_CAP = 50;
 export const ADS_MONTHS_CAP = 48;
 export const DEMAND_ROWS_PER_CHECKPOINT_CAP = 600;
 export const METRIC_OPERATIONS = ["kw_difficulty", "kw_demand", "kw_ads"] as const;
+/** 공급사 과금이 없는 작업 — 단가·예산 검사를 거치지 않고, 중단돼도 '과금 미확정'으로 묶지 않는다(네이버 검색량: 연결된 검색광고 계정의 키워드 도구). */
+export const FREE_OPERATIONS = ["naver_volume"];
+export const isFreeOperation = (operation: string) => FREE_OPERATIONS.includes(operation);
 export const isMetricOperation = (operation: string) => METRIC_OPERATIONS.some(v => v === operation);
 export const monthSchema = z.strictObject({ year: z.number().int().min(2000).max(2200),
   month: z.number().int().min(1).max(12), volume: z.number().int().min(0).max(2147483647) });
