@@ -5,7 +5,7 @@ import { notFound, VisibilityError } from "@/lib/visibility/http";
 import { checkSeoFeature } from "@/lib/billing/limits";
 import { MARKET_LOCATIONS } from "@/lib/market/constants";
 import { taskPlan, taskData, type Config, type TaskPlan } from "./plan";
-import { METRIC_OPERATIONS, metricUnits, NEW_METRIC_KEYWORD_CAP } from "./adapters/metric-contract";
+import { METRIC_BATCH, METRIC_OPERATIONS, metricUnits, NEW_METRIC_KEYWORD_CAP } from "./adapters/metric-contract";
 import { checkSeoBudget } from "./budget";
 import { CANDIDATE_POOL, seedKeywordScope, uniqueVariants } from "./seed-scope";
 import { NAVER_VOLUME_ITEM, naverVolumeTargets } from "./adapters/naver-volume";
@@ -32,9 +32,10 @@ export async function scheduleMetricTasks(ownerId: string, id: string) {
     const tasks: TaskPlan[] = [];
     // Twelve frozen months × 10 keywords, worst-case UTF-8 keyword bytes, stays below 256 KiB.
     // Demand parser explicitly selects this period; it does not truncate returned arrays.
-    for (let offset = 0; offset < candidates.length; offset += 10) {
-      const batch = candidates.slice(offset, offset + 10), batchIndex = offset / 10;
-      for (const operation of METRIC_OPERATIONS) {
+    for (const operation of METRIC_OPERATIONS) {
+      const size = METRIC_BATCH[operation];
+      for (let offset = 0; offset < candidates.length; offset += size) {
+        const batch = candidates.slice(offset, offset + size), batchIndex = offset / size;
         const input = {host: config.host, market: config.market, engine: "google" as const,
           keywordIds: batch.map(k => k.id), keywords: batch.map(k => k.normalizedKeyword),
           location: location.location_code, language: location.language_code, batchIndex, units: batch.length,

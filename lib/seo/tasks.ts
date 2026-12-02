@@ -8,6 +8,7 @@ import { trackCost } from "@/lib/cost/tracker";
 import { VisibilityError } from "@/lib/visibility/http";
 import { checkSeoBudget, estimate, supported } from "./budget";
 import { isFreeOperation } from "./adapters/metric-contract";
+import { hasCollectionIssue } from "./adapters/metric-response";
 import {
   checkpointSchema,
   type Checkpoint,
@@ -265,7 +266,7 @@ export async function taskResult(task: SeoTask, result: Checkpoint) {
       await tx.seoTask.update({
         where: { id: task.id },
         data: {
-          status: dropped || result.issues?.length ? "partial" : result.pageFailures.length
+          status: dropped || hasCollectionIssue(result.issues) ? "partial" : result.pageFailures.length
             ? result.pages.length
               ? "partial"
               : "failed"
@@ -273,7 +274,7 @@ export async function taskResult(task: SeoTask, result: Checkpoint) {
           leaseUntil: null,
           reservedKrw: 0,
           failReason: dropped ? `키워드 한도에 도달해 네이버 검색량 ${dropped}개를 저장하지 못했습니다.`
-            : result.issues?.length ? "일부 지표를 수집하지 못했습니다." : result.pageFailures.length
+            : hasCollectionIssue(result.issues) ? "일부 지표를 수집하지 못했습니다." : result.pageFailures.length
             ? "일부 URL 수집에 실패했습니다."
             : null,
           resultCheckpoint: result as unknown as Prisma.InputJsonValue,

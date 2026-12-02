@@ -6,6 +6,12 @@ export const NEW_METRIC_KEYWORD_CAP = 50;
 export const ADS_MONTHS_CAP = 48;
 export const DEMAND_ROWS_PER_CHECKPOINT_CAP = 600;
 export const METRIC_OPERATIONS = ["kw_difficulty", "kw_demand", "kw_ads"] as const;
+/**
+ * 한 번의 호출에 넣는 키워드 수. 광고 지표는 호출당 고정 과금($0.09, 키워드 수 무관)이라 한 번에 모두 넣는다 —
+ * 10개씩 5번이면 $0.45, 50개 한 번이면 $0.09(2026-12-02 실측: 50개·12개월 저장본 28KB, 제한 256KB).
+ * 난이도·월별 수요는 호출당 $0.012 + 키워드당이고, 월별 수요는 저장본 크기 때문에 10개 묶음을 유지한다.
+ */
+export const METRIC_BATCH: Record<(typeof METRIC_OPERATIONS)[number], number> = { kw_difficulty: 10, kw_demand: 10, kw_ads: NEW_METRIC_KEYWORD_CAP };
 /** 공급사 과금이 없는 작업 — 단가·예산 검사를 거치지 않고, 중단돼도 '과금 미확정'으로 묶지 않는다(네이버 검색량: 연결된 검색광고 계정의 키워드 도구). */
 export const FREE_OPERATIONS = ["naver_volume"];
 export const isFreeOperation = (operation: string) => FREE_OPERATIONS.includes(operation);

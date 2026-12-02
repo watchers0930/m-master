@@ -6,22 +6,31 @@ import { VisibilityError } from "@/lib/visibility/http";
 import { usdToKrw } from "@/lib/external/dataforseo";
 // Deployment supplies a reviewed per-operation USD ceiling and supported markets.
 // No guessed prices: missing/unverified ceilings disable new paid submissions.
+// 단가 = 호출당 고정(usdPerTask, 선택) + 단위당(usdPerUnit). 공급사가 호출당 고정으로 받는 작업(광고 지표 $0.09/호출 — 키워드 수 무관,
+// 난이도·월별 수요 $0.012/호출 + $0.00012/키워드, 2026-12-02 실측)을 단위당으로만 적으면 예약금이 실제의 최대 11배로 잡힌다.
 export function estimate(operation: string, units = 1): number {
   try {
     if (!Number.isSafeInteger(units) || units < 1) throw new Error();
     const config = JSON.parse(process.env.SEO_VERIFIED_PRICING_JSON ?? "{}");
     const price = config[operation];
+    // 항목이 아예 없을 때만 0이다. null(NaN·Infinity를 JSON으로 만든 결과 포함)은 고정비를 조용히 지우지 않게 거절한다.
+    const perTask = price?.usdPerTask === undefined ? 0 : price.usdPerTask;
     if (
       !price ||
       typeof price.usdPerUnit !== "number" ||
-      price.usdPerUnit <= 0 ||
       !Number.isFinite(price.usdPerUnit) ||
+      typeof perTask !== "number" ||
+      !Number.isFinite(perTask) ||
+      price.usdPerUnit < 0 ||
+      perTask < 0 ||
+      // 호출당 금액이 없으면 예전처럼 단위당 금액이 양수여야 한다. 둘 다 0인 설정은 '무료'가 아니라 잘못된 설정이다.
+      (perTask === 0 && price.usdPerUnit <= 0) ||
       !Number.isFinite(Date.parse(price.verifiedAt)) ||
       Date.now() - Date.parse(price.verifiedAt) > 30 * 86400000 ||
       Date.parse(price.verifiedAt) > Date.now()
     )
       throw new Error();
-    const total = Math.ceil(usdToKrw(price.usdPerUnit * units) * 1.25);
+    const total = Math.ceil(usdToKrw(perTask + price.usdPerUnit * units) * 1.25);
     if (!Number.isFinite(total) || total <= 0) throw new Error();
     return total;
   } catch {
