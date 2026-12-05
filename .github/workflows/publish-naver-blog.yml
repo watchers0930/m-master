@@ -1,13 +1,12 @@
 name: Publish Naver Blog
 
 on:
-  workflow_dispatch: # 수동 트리거만 (G11)
-  # 자동 주기 실행은 아래 조건을 모두 확인한 뒤에만 주석 해제한다.
-  #  1) claim-v1 작업자로 운영 1건 E2E(pending→verify→게시→complete) 실화면 확인
-  #  2) 서버 env BLOG_PUBLISH_OWNER_IDS 설정 + 저장소 변수 BLOG_PUBLISH_OWNER_ID(이 네이버 계정의 소유자 1명) 설정(대장 승인)
-  #  3) self-hosted 러너(mac-local)가 해당 시각에 깨어 있음 — 아니면 큐에서 수 시간 대기한다
-  # schedule:
-  #   - cron: '0 0 * * *' # 매일 00:00 UTC = 09:00 KST
+  workflow_dispatch: # 수동 실행(점검·임시 발행)
+  # 자동 발행: 월·수·금 09:00 KST(12-05 대장 결정). 승인된 블로그 초안만, 하루 1건(서버 pending 이 보장).
+  # 서버 env BLOG_PUBLISH_ENABLED=true·BLOG_PUBLISH_OWNER_IDS + 저장소 변수 BLOG_PUBLISH_OWNER_ID 가 있어야 동작한다.
+  # self-hosted 러너(mac-local)가 그 시각에 깨어 있어야 한다 — 아니면 큐에서 깨어날 때까지 대기한다.
+  schedule:
+    - cron: '0 0 * * 1,3,5' # 월·수·금 00:00 UTC = 09:00 KST
 
 permissions:
   contents: read
