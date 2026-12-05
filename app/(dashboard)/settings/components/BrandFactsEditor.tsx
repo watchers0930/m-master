@@ -9,7 +9,7 @@ import {
 
 const SECTIONS: { key: BrandFactKey; title: string; hint: string; placeholder: string; tone: { bg: string; border: string; color: string } }[] = [
   { key: 'capabilities', title: '할 수 있는 것', hint: '서비스가 실제로 제공하는 기능', placeholder: '예: 등기부 권리분석(압류·가압류·근저당)', tone: { bg: '#f0fdf4', border: '#bbf7d0', color: '#15803d' } },
-  { key: 'not_supported', title: '할 수 없는 것', hint: '브랜드 이름이 나온 문단의 한 문장에 낱말이 모두 함께 나오면 검토 대기', placeholder: '예: 체납 조회', tone: { bg: '#fff7ed', border: '#fed7aa', color: '#c2410c' } },
+  { key: 'not_supported', title: '할 수 없는 것', hint: '브랜드나 자사 서비스를 말하는 문단에 낱말이 모두 나오면 검토 대기(부정문도 포함)', placeholder: '예: 체납 조회', tone: { bg: '#fff7ed', border: '#fed7aa', color: '#c2410c' } },
   { key: 'forbidden_claims', title: '금지 주장', hint: '근거 없이 쓰면 안 되는 문구', placeholder: '예: 근거 없는 피해 통계', tone: { bg: '#fef2f2', border: '#fecaca', color: '#b91c1c' } },
 ];
 

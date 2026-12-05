@@ -8,7 +8,7 @@ export const VESTRA_BRAND_FACTS: Required<BrandFacts> = {
     { text: '계약서 검토', source: 'vestra /contract (설계서 2026-12-04 확인)', verifiedAt: '2026-12-04' },
     { text: '전세보호', source: 'vestra /jeonse (설계서 2026-12-04 확인)', verifiedAt: '2026-12-04' },
   ],
-  // 지원하지 않는 기능은 '낱말 묶음'이다: 브랜드 이름이 나온 문단의 한 문장에 모든 낱말이 함께 있으면 검토 대기.
+  // 지원하지 않는 기능은 '낱말 묶음'이다: 브랜드 문단(브랜드명·자사 서비스 화법이 있는 문단, 인스타·페북은 전체) 어디에든 모든 낱말이 있으면 검토 대기.
   // 정보 설명(세금 체납 확인 방법)은 브랜드 문단이 아니면 걸리지 않는다(설계 §3-3, 12-04 대장 승인).
   not_supported: [
     { text: '체납 조회', source: 'vestra 운영 코드 4eac715d: 세금 체납은 안내 문구만(lib/safety-diagnosis.ts:268-279), 조회 기능 없음', verifiedAt: '2026-12-04' },

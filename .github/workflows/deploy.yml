@@ -53,16 +53,20 @@ jobs:
         run: |
           set -euo pipefail
 
+          # 배포 주소는 stdout 으로만 나온다(진행 로그는 stderr). 합친 로그를 grep 하면 마지막 'Aliased: 운영 도메인'을 잡아
+          # alias 단계가 운영 도메인을 자기 자신에게 지정하는 무의미한 작업이 된다(12-05 확인).
+          # 운영 배포 경로는 이 워크플로 하나다 — vercel.json git.deploymentEnabled.production=false 로 Git 자동 배포는 끈다.
           DEPLOYMENT_URL=$(
             npx vercel deploy \
               --prod \
               --token="$VERCEL_TOKEN" \
               --scope="$VERCEL_SCOPE" \
-              --yes 2>&1 | tee /tmp/vercel-production.log | grep -Eo 'https://[^ ]+\.vercel\.app' | tail -n 1
+              --yes 2>/tmp/vercel-production.log | tail -n 1
           )
 
-          if [ -z "$DEPLOYMENT_URL" ]; then
+          if ! printf '%s' "$DEPLOYMENT_URL" | grep -Eq '^https://[^ ]+\.vercel\.app$' || [ "$DEPLOYMENT_URL" = "https://$PRODUCTION_ALIAS" ]; then
             cat /tmp/vercel-production.log
+            echo "배포 주소를 얻지 못했습니다: '$DEPLOYMENT_URL'" >&2
             exit 1
           fi
 
