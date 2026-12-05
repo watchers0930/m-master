@@ -1,4 +1,5 @@
 // lib/external/naver-news.ts — 네이버 뉴스 검색 API (서버 전용)
+import { htmlToText } from '@/lib/utils/html-text';
 
 interface NaverNewsItem {
   title: string;
@@ -21,17 +22,9 @@ export interface NewsResult {
 const cache = new Map<string, { data: NewsResult[]; expires: number }>();
 const CACHE_TTL = 3 * 60 * 1000;
 
-/** HTML 태그 + 네이버 강조 태그 제거 */
+/** HTML 태그 + 네이버 강조 태그 제거 (사실 검사와 같은 공용 변환) */
 function stripHtml(text: string): string {
-  return text
-    .replace(/<\/?b>/g, '')
-    .replace(/<[^>]*>/g, '')
-    .replace(/&quot;/g, '"')
-    .replace(/&amp;/g, '&')
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&apos;/g, "'")
-    .trim();
+  return htmlToText(text).trim();
 }
 
 /** 날짜 포맷 (Thu, 30 May 2026 → 2026.05.30) */

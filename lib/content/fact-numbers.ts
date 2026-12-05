@@ -4,6 +4,8 @@
  * 단위는 숫자 뒤에 붙은 글자를 통째로 쓰고 조사·서술어 끝만 뗀다(12-05 codex 4차 후 구조 변경). 목록 접두사·첫 글자로 줄이지 않으므로
  * 서로 다른 단위(킬로그램·킬로미터, 달·달러, %·%p)가 합쳐지지 않는다. 떼기에 실패하면 근거와 덜 맞을 뿐(검토 대기 쪽)이다.
  */
+import { htmlToText } from '@/lib/utils/html-text';
+
 const SINO_DIGITS = '영공일이삼사오육칠팔구';
 // 조(兆)는 '구조·조세·제N조'와 겹쳐 한글 수사에서는 쓰지 않는다(아라비아 숫자 뒤 `3조원`은 그대로 잡힌다).
 const SINO_SCALES = '십백천만억';
@@ -12,6 +14,9 @@ const TENS = '열|스물|스무|서른|마흔|쉰|예순|일흔|여든|아흔';
 // 알려진 단위: 조사 떼기를 여기서 멈추고(시간≠시), 낱말과 겹치는 한글 수사(만약·이만큼)를 숫자로 인정하는 기준.
 const UNITS = ['제곱미터', '퍼센트', '개월', '시간', '분의', '가지', '단계', '프로', '%', '㎡', '원', '명', '인', '건', '개',
   '회', '배', '분', '일', '달', '년', '세', '평', '조', '항', '호', '곳', '번', '살', '주', '층', '채', '월', '위', '점', '차', '사람', '마리'];
+// 어림수 '수' 뒤에만 인정하는 수 단위(수차례·수군데, codex 8차 HIGH-4). UNITS에 넣으면 한자 수사 모양 낱말(천장·천대)이
+// 숫자가 되므로 따로 둔다. 수장·수박과 겹치는 장·박, 대는 뺀다.
+const SEVERAL_COUNTERS = new Set(['차례', '바퀴', '군데', '가구', '세대', '권', '통', '그루', '켤레']);
 // 단위 뒤에서 떼는 조사·서술어 끝(긴 것 먼저). 단위 낱말의 끝이 될 수 있는 글자(세대의 대·기가의 가·시간의 간·
 // 1인당의 당·포대의 대 등)는 넣지 않는다 — 떼면 서로 다른 단위가 합쳐진다(codex 5차 HIGH-1). 못 떼면 오탐 쪽이다.
 const ENDINGS = ['이었습니다', '였습니다', '입니다', '이었다', '이라면', '이라는', '이라고', '이에요', '이지만', '으로는', '까지는',
@@ -48,12 +53,17 @@ const SINO_SINGLE = `[${SINO_DIGITS}](?=(?:년|개월|%|퍼센트)| [\\p{L}%])`;
 const DEMONSTRATIVE_UNITS = new Set(['년', '개월', '%', '퍼센트', '회', '명', '배', '원']);
 // 고유어 복합수의 일의 자리 `한`(열한 명)은 1이 아니다. 홀로 쓴 `한·하나`(한 번)만 예외.
 // 어림수(한두·두세·서너·대여섯)도 수량 주장이다(codex 6차 HIGH-1). 값은 범위 그대로 키로 쓴다.
-const RANGES: Record<string, string> = { 한두: '1~2', 두세: '2~3', 서너: '3~4', 너덧: '4~5', 너댓: '4~5', 네다섯: '4~5',
-  대여섯: '5~6', 예닐곱: '6~7', 일여덟: '7~8', 여남은: '10~' };
-const NATIVE = `(?:${Object.keys(RANGES).join('|')}|(?:${TENS})(?:하나|한|${ONES})?|(?:${ONES}))(?=[ ](?=\\p{L})|(?:${NATIVE_COUNTERS}))`;
+// 어림수는 닫힌 집합 전체를 둔다(두어·열댓, codex 8차 HIGH-2). 관형형(두어 달)과 홀로 서는 꼴(서넛이)을 나눈다.
+const RANGES: Record<string, string> = { 한두: '1~2', 두세: '2~3', 두서너: '2~4', 서너: '3~4', 너덧: '4~5', 너댓: '4~5', 네댓: '4~5',
+  너더댓: '4~5', 네다섯: '4~5', 댓: '5~', 대여섯: '5~6', 대엿: '5~6', 예닐곱: '6~7', 일여덟: '7~8', 일고여덟: '7~8', 엳아홉: '8~9',
+  여남은: '10~', 열댓: '15~', 열두어: '12~', 스무남은: '20~', 두어: '2~', 한둘: '1~2', 두셋: '2~3', 서넛: '3~4', 두서넛: '2~4' };
+const byLength = (words: string[]) => [...words].sort((a, b) => b.length - a.length).join('|');
+// 홀로 서는 어림수(서넛이·대여섯은). '두어'·'두세'는 보조동사(해 두어야·두세요)와 겹쳐 관형형으로만 본다.
+const RANGES_ALONE = byLength(['한둘', '두셋', '서넛', '두서넛', '너덧', '네댓', '너더댓', '대여섯', '대엿', '예닐곱', '여남은', '열댓', '스무남은']);
+const NATIVE = `(?:${byLength(Object.keys(RANGES))}|(?:${TENS})(?:하나|한|${ONES})?|(?:${ONES}))(?=[ ](?=\\p{L})|(?:${NATIVE_COUNTERS}))`;
 // 홀로 서는 고유어 수(셋입니다·둘뿐, codex 4차 HIGH-1) — 뒤가 조사뿐이거나 단위일 때만(그룹 4, 둘러보다·셋업 제외).
 const FULL_ONES = '하나|둘|셋|넷|다섯|여섯|일곱|여덟|아홉';
-const NATIVE_FULL = `(?:(?:열|스물|서른|마흔|쉰|예순|일흔|여든|아흔)(?:${FULL_ONES})?|(?:둘|셋|넷|다섯|여섯|일곱|여덟|아홉))`;
+const NATIVE_FULL = `(?:${RANGES_ALONE}|(?:열|스물|서른|마흔|쉰|예순|일흔|여든|아흔)(?:${FULL_ONES})?|(?:둘|셋|넷|다섯|여섯|일곱|여덟|아홉))`;
 // 한글 수사는 낱말 첫머리에서 시작한다(삼성·주일만). 낱말에 붙은 금액형(총삼십명)은 단위가 붙을 때만(그룹 3).
 // 아라비아 숫자는 어디서든 숫자다(총37명).
 // 수량을 뜻하는 낱말(닫힌 집합) — 날수·주·분수 낱말. 반례마다 하나씩 더하지 않고 집합 전체를 둔다(codex 7차 HIGH-2·3).
@@ -62,14 +72,16 @@ const QUANTITY_WORDS: Record<string, string> = {
   열흘: '10:일', 보름: '15:일', 일주일: '1:주', 이주일: '2:주', 절반: '1/2:', 반값: '1/2:값', 반액: '1/2:값', 반년: '1/2:년',
   반나절: '1/2:나절', 반달: '1/2:달',
 };
-const WORDS = Object.keys(QUANTITY_WORDS).sort((a, b) => b.length - a.length).join('|');
+// 홀로 쓴 '반'(반으로 줄어듭니다·한 달 반)도 분수다(codex 8차 HIGH-3). 낱말 속 반(반환·반대·반드시·반려)은 뒤 글자로 거른다.
+const HALF = '반(?=$|[\\s.,!?·)\\]]|으로|이|은|을|도|만|의|에|쯤)';
+const WORDS = `${byLength(Object.keys(QUANTITY_WORDS))}|${HALF}`;
 // 어림수 `수`(수개월·수년·수십 명) — 뒤에 배수 글자나 알려진 단위가 올 때만(수수료·수정·수입 제외, codex 7차 HIGH-1).
 const SEVERAL = `수[십백천만억]*`;
 const PATTERN = new RegExp(`(${ARABIC})|(?<!\\p{L})(${SINO_FRAME}|${SINO}|${SINO_SINGLE}|${NATIVE})|(${SINO})|(?<!\\p{L})(${NATIVE_FULL})|(?<!\\p{L})(${WORDS})|(?<!\\p{L})(${SEVERAL})`, 'gu');
 
-/** 강조·제로폭 문자가 숫자와 단위를 갈라놓지 못하게, 공백은 한 칸으로(긴 공백 우회 codex 2차 MED-7). */
+/** HTML 태그·엔티티와 강조·제로폭 문자가 숫자와 단위를 갈라놓지 못하게, 공백은 한 칸으로(긴 공백 우회 codex 2차 MED-7). */
 export function normalizeNumericText(text: string): string {
-  return text.normalize('NFKC').replace(/\p{Cf}/gu, '').replace(/~~|[*_`]/g, '').replace(/[^\S\n]+/gu, ' ');
+  return htmlToText(text).normalize('NFKC').replace(/\p{Cf}/gu, '').replace(/~~|[*_`]/g, '').replace(/[^\S\n]+/gu, ' ');
 }
 
 function numericValue(raw: string): number {
@@ -131,7 +143,9 @@ export function extractNumbers(text: string): NumericExpression[] {
     const end = index + raw.length;
     const sign = raw.match(/^(?:[-−–]|마이너스 ?)/u)?.[0] ?? '';
     const body = raw.slice(sign.length);
-    if (match[5] !== undefined) { expressions.push({ text: raw, key: QUANTITY_WORDS[raw] }); continue; }
+    if (match[5] !== undefined) { expressions.push({ text: raw, key: QUANTITY_WORDS[raw] ?? '1/2:' }); continue; }
+    // 보조동사 '두다'(확인해 두어 보세요)는 어림수 '두어'가 아니다.
+    if (raw === '두어' && /[아어여해워와져쳐켜혀] $/u.test(source.slice(0, index))) continue;
     const hangul = match[2] ?? match[3] ?? match[4];
     if (match[1] !== undefined && !sign && isListIndex(source, index, end)) continue;
     const frame = match[2]?.match(/^제 ?(.+?) ?조$|^(.+?) ?분의 ?(.+)$/u);
@@ -150,7 +164,7 @@ export function extractNumbers(text: string): NumericExpression[] {
     if (STRUCTURE_UNITS.has(unit)) continue;
     // 낱말과 겹치는 모양(만약·억울·만일·이만큼·총무)은 목록 단위가 붙을 때만 숫자다(만 원·이만 원·총삼십명, codex 3차 HIGH-1).
     const known = UNITS.includes(unit) || /^[A-Za-z%㎡]/u.test(unit);
-    if (match[6] !== undefined && raw.length === 1 && !known) continue;
+    if (match[6] !== undefined && raw.length === 1 && !known && !SEVERAL_COUNTERS.has(unit)) continue;
     const sinoShape = hangul !== undefined && SINO_ONLY.test(raw);
     if (sinoShape && !known && (raw.length === 1 || SINO_WORDS.has(raw) || match[3] !== undefined)) continue;
     if (sinoShape && raw.length === 1 && raw === '이' && !DEMONSTRATIVE_UNITS.has(unit)) continue;
