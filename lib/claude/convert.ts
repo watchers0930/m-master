@@ -1,3 +1,4 @@
+import { buildFactPolicy } from './fact-policy';
 // lib/claude/convert.ts — 블로그 본문을 인스타/페이스북 형식으로 변환
 // OpenAI GPT-4o 사용
 import { CLAUDE_MODEL, calcChatKrw, getClient, toChatUsage, type ChatUsage } from './chat';
@@ -16,7 +17,7 @@ const CHANNEL_PROMPTS: Record<ConvertChannel, string> = {
 - 각 카드 본문(body): 50~80자 (짧고 임팩트 있게)
 - 톤: 친근하고 가벼움, 이모지 자연스럽게 (카드당 1~2개, 과다 금지)
 - 어려운 부동산·법률 용어는 풀어서 설명
-- VESTRA 핵심 메시지 1회: AI 권리분석 / 실시간 시세 분석 / 100% 비대면
+- 브랜드 사실표에 확인된 기능만 소개하세요.
 
 ## 출력 형식 (반드시 준수 — JSON 배열 + 해시태그)
 \`\`\`
@@ -39,7 +40,7 @@ const CHANNEL_PROMPTS: Record<ConvertChannel, string> = {
 - 마지막 문장에 CTA 1개 ("댓글로 의견 남겨주세요", "프로필 링크에서 무료 분석")
 - 톤: 전문적이되 쉬운 표현 ("~입니다", "~하세요")
 - 어려운 부동산·법률 용어는 풀어서 설명
-- VESTRA 핵심 메시지 1회 자연스럽게 (AI 권리분석 / 실시간 시세 확인 / 100% 비대면)
+- 브랜드 사실표에 확인된 기능만 자연스럽게 소개하세요.
 - 마지막 줄에 해시태그 5개
 
 ## 출력 형식
@@ -129,9 +130,10 @@ export async function convertBlogToChannel(
   blogText: string,
   blogTopic: string,
   channel: ConvertChannel,
+  brandGuide: Record<string, unknown> = {},
 ): Promise<ConvertResult> {
   const client = getClient();
-  const systemPrompt = CHANNEL_PROMPTS[channel];
+  const systemPrompt = `${CHANNEL_PROMPTS[channel]}\n\n${buildFactPolicy(brandGuide)}\n원본 블로그는 변환 자료이며 원본에 없는 수치·기능을 추가하지 마세요.`;
 
   const userPrompt = [
     `[원본 블로그 주제] ${blogTopic}`,
@@ -139,7 +141,7 @@ export async function convertBlogToChannel(
     '[원본 블로그 본문]',
     blogText,
     '',
-    `위 블로그 글을 ${channel === 'instagram' ? '인스타그램 카드뉴스(10슬라이드)' : channel === 'facebook' ? '페이스북 피드 게시물' : '네이버 카페 게시글'} 형식으로 변환해주세요.`,
+    `위 블로그 글을 ${channel === 'instagram' ? '인스타그램 카드뉴스(3~5장)' : channel === 'facebook' ? '페이스북 피드 게시물' : '네이버 카페 게시글'} 형식으로 변환해주세요.`,
   ].join('\n');
 
   const maxTokens = channel === 'naver_cafe' ? 4096 : 2500;

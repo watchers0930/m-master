@@ -3,6 +3,8 @@
 import { useState, useEffect } from 'react';
 import { getSettings, updateSettings } from '@/lib/api/analytics';
 import Ga4ConnectionCard from './components/Ga4ConnectionCard';
+import BrandFactsEditor from './components/BrandFactsEditor';
+import { useBrandFactsState } from '@/hooks/useBrandFacts';
 
 interface SettingsState {
   brand_guide: {
@@ -15,6 +17,8 @@ interface SettingsState {
     target_audience: string;
     cta_message: string;
     website_url: string;
+    // 이 화면이 직접 편집하지 않는 키도 보존 — 저장 API 가 brand_guide 를 통째로 덮어쓴다(lib/settings/service.ts)
+    [key: string]: unknown;
   };
   prompt_templates: Record<string, string>;
   budget_monthly: number;
@@ -51,6 +55,8 @@ export default function SettingsPage() {
   const [keywordInput, setKeywordInput] = useState('');
   const [serviceInput, setServiceInput] = useState('');
   const [saveError, setSaveError] = useState<string | null>(null);
+  const brandFacts = useBrandFactsState();
+  const facts = brandFacts.facts;
 
   const [loadError, setLoadError] = useState<string | null>(null);
   const [loadRev, setLoadRev] = useState(0); // 다시 시도
@@ -68,6 +74,7 @@ export default function SettingsPage() {
         const bg = res.data.brand_guide;
         setSettings({
           brand_guide: {
+            ...bg,
             tone: bg.tone ?? '',
             forbidden_words: bg.forbidden_words ?? [],
             company_name: bg.company_name ?? '',
@@ -83,6 +90,7 @@ export default function SettingsPage() {
           alert_threshold: res.data.alert_threshold,
           notifications: res.data.notifications as Record<string, boolean>,
         });
+        brandFacts.load(bg as Record<string, unknown>);
       } catch (e) {
         if (alive) setLoadError(e instanceof Error && e.message ? `설정을 불러오지 못했습니다 — ${e.message}` : '설정을 불러오지 못했습니다');
       } finally {
@@ -93,13 +101,15 @@ export default function SettingsPage() {
   }, [loadRev]);
 
   const handleSave = async () => {
-    if (!settings) return;
+    if (!settings || !facts) return;
+    const factError = brandFacts.saveError();
+    if (factError) { setSaveError(factError); return; }
     setSaving(true);
     setSaveError(null);
     // PUT /api/settings 는 strict 스키마 — 허용 필드만 보낸다(GA4 연결은 Ga4ConnectionCard 가 별도 저장)
     const { brand_guide, prompt_templates, budget_monthly, alert_threshold, notifications } = settings;
     try {
-      const res = await updateSettings({ brand_guide, prompt_templates, budget_monthly, alert_threshold, notifications });
+      const res = await updateSettings({ brand_guide: brandFacts.mergeInto(brand_guide), prompt_templates, budget_monthly, alert_threshold, notifications });
       if (res.error) {
         setSaveError(typeof res.error.message === 'string' && res.error.message ? res.error.message : '설정 저장 실패');
         return;
@@ -148,7 +158,7 @@ export default function SettingsPage() {
     );
   }
 
-  if (!settings) {
+  if (!settings || !facts) {
     // 조회 실패 시 기본값 폼을 띄우지 않는다(저장하면 실제 설정을 덮어씀) — 안내 + 다시 시도
     return (
       <div role="alert" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 10, padding: '60px 16px', fontSize: 12.5, color: '#b91c1c', textAlign: 'center' }}>
@@ -219,6 +229,8 @@ export default function SettingsPage() {
           </div>
         </div>
       </div>
+
+      <BrandFactsEditor value={facts} onChange={brandFacts.setFacts} />
 
       {/* 비즈니스 프로필 */}
       <div className="card">

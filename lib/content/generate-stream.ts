@@ -1,3 +1,5 @@
+import { buildUserPrompt } from '@/lib/claude/fact-policy';
+import { checkContentFacts, isBrandVoiceChannel } from './fact-check';
 import { persistGeneratedContent, type GenerationCost } from '@/lib/content/persist-generated';
 // POST → 예산체크 → RAG → GPT-4o (SSE stream) → 검수 → DB insert
 import { z } from 'zod';
@@ -48,7 +50,7 @@ export async function streamGenerate(ownerId: string, body: unknown): Promise<Re
   try {
     await checkContentLimit(ownerId, user?.plan ?? 'free');
     await checkCostLimit(ownerId, user?.plan ?? 'free');
-  } catch (limitErr) {
+  } catch {
     return fail('plan_limit', '플랜 한도를 확인하세요.', 429);
   }
 
@@ -87,14 +89,7 @@ export async function streamGenerate(ownerId: string, body: unknown): Promise<Re
 
   // 7) 프롬프트 조립
   const systemPrompt = buildSystemPrompt(req.channel, brandGuide, channelTemplate, req.tone);
-  const currentYear = new Date().getFullYear();
-  const userPrompt = [
-    `주제: ${req.topic}`,
-    req.keywords?.length ? `키워드: ${req.keywords.join(', ')}` : '',
-    ragContext,
-    externalContext,
-    `${req.channel} 채널에 최적화된 마케팅 콘텐츠를 ${currentYear}년 기준으로 작성해주세요. 법령·세율·정책은 ${currentYear}년 최신 기준을 반영하고, 구체적 수치·사례·실무 인사이트를 포함하여 전문가 칼럼 수준의 깊이 있는 글을 작성하세요.`,
-  ].filter(Boolean).join('\n\n');
+  const userPrompt = buildUserPrompt({ topic: req.topic, channel: req.channel, keywords: req.keywords, ragContext, externalContext });
 
   // SSE 스트리밍 응답
   const stream = new ReadableStream({
@@ -196,6 +191,7 @@ export async function streamGenerate(ownerId: string, body: unknown): Promise<Re
         if (translateKrw > 0) costs.push({ kind:'chat',tokensIn:0,tokensOut:0,krw:translateKrw });
         if (externalContext) costs.push({ kind:'external',tokensIn:0,tokensOut:0,krw:0 });
         const contentData = await persistGeneratedContent({ origin: 'manual',
+            factCheck: checkContentFacts({ text, evidence: [ragContext, externalContext].join('\n'), brandGuide, topic: req.topic, keywords: req.keywords, brandVoice: isBrandVoiceChannel(req.channel) }),
             ownerId,
             channel: req.channel,
             topic: req.topic,

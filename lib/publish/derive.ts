@@ -1,3 +1,4 @@
+import { checkContentFacts, derivedFactInput, FACT_CHECK_FAILED, savedCardText } from '@/lib/content/fact-check';
 import { prisma } from '@/lib/prisma';
 import { convertBlogToChannel } from '@/lib/claude/convert';
 import { getNaverCafeCreds } from '@/lib/channel-credentials';
@@ -22,9 +23,16 @@ export async function deriveCafeContent(ownerId: string, parentContentId: string
   const run = await claimPipelineRun({ kind: 'derive', ownerId, scopeKey: parentContentId, periodKey: 'naver_cafe' });
   if (!run.acquired) return skip('no_credentials');
   try {
-    const converted = await convertBlogToChannel(parent.textBody ?? '', parent.topic, 'naver_cafe');
+    const settings = await prisma.setting.findUnique({ where: { ownerId }, select: { brandGuide: true } });
+    const brandGuide = (settings?.brandGuide ?? {}) as Record<string, unknown>;
+    const converted = await convertBlogToChannel(parent.textBody ?? '', parent.topic, 'naver_cafe', brandGuide);
+    // 부모의 카드 이미지를 그대로 복사하므로 카드 글도 함께 검사·보존한다(codex 4차 MED-4).
+    const imageText = savedCardText(parent.bodyImageUrls, parent.factCheck);
+    const factCheck = imageText === null ? { ...FACT_CHECK_FAILED } : checkContentFacts({
+      text: [converted.seoTitle ?? parent.topic, converted.text, (converted.seoTags ?? parent.keywords).join(' ')].join('\n\n'),
+      imageText, brandGuide, ...derivedFactInput(parent) });
     const child = await prisma.$transaction(async tx => {
-      const child = await createContentRecord(tx, { origin: 'auto', ownerId, parentContentId, channel: 'naver_cafe',
+      const child = await createContentRecord(tx, { origin: 'auto', factCheck, ownerId, parentContentId, channel: 'naver_cafe',
         topic: converted.seoTitle ?? parent.topic, keywords: converted.seoTags ?? parent.keywords,
         textBody: converted.text, imageUrl: parent.imageUrl, bodyImageUrls: parent.bodyImageUrls, costKrw: converted.krw,
         strategyContext: parent.strategyContext ?? undefined });

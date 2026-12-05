@@ -1,3 +1,4 @@
+import { checkContentFacts, derivedFactInput, isBrandVoiceChannel } from './fact-check';
 import { persistGeneratedContent, recordGenerationCosts } from '@/lib/content/persist-generated';
 // POST /api/content/[id]/convert
 // 블로그 콘텐츠를 인스타/페이스북 형식으로 변환 + 새 contents row insert
@@ -39,6 +40,7 @@ export async function convertContent(ownerId: string, id: string, body: unknown)
       scores: true,
       origin: true,
       reviewStatus: true,
+      factCheck: true,
     },
   });
 
@@ -51,17 +53,20 @@ export async function convertContent(ownerId: string, id: string, body: unknown)
   try {
     await checkContentLimit(ownerId, plan);
     await checkCostLimit(ownerId, plan);
-  } catch (err) {
+  } catch {
     return fail('plan_limit', '플랜 한도 초과', 429);
   }
   if (await isBudgetExceeded(ownerId)) {
     return fail('budget_exceeded', '월 예산 한도 초과', 429);
   }
 
+  const settings = await prisma.setting.findUnique({ where: { ownerId }, select: { brandGuide: true } });
+  const brandGuide = (settings?.brandGuide ?? {}) as Record<string, unknown>;
+
   // 3) Claude 변환
   let convertResult;
   try {
-    convertResult = await convertBlogToChannel(source.textBody, source.topic, channel);
+    convertResult = await convertBlogToChannel(source.textBody, source.topic, channel, brandGuide);
   } catch (err) {
     console.error(`[convert/${channel}] Claude 호출 실패:`, err);
     return fail('convert_failed', '변환 실패. 다시 시도해주세요.', 502);
@@ -74,6 +79,7 @@ export async function convertContent(ownerId: string, id: string, body: unknown)
   // 4) 인스타그램 카드 이미지 파이프라인
   const bodyImageUrls: string[] = [];
   let captionText = convertResult.text;
+  let imageText: string | undefined;
 
   if (channel === 'instagram') {
     try {
@@ -93,6 +99,8 @@ export async function convertContent(ownerId: string, id: string, body: unknown)
       if (jsonLine) {
         const cards = JSON.parse(jsonLine) as Array<{ title: string; body: string; footnote?: string }>;
         const totalCards = cards.length;
+        // 카드에 그리는 글은 캡션에 남지 않는다 — 검사·수정 재검사용으로 보존한다.
+        imageText = cards.map(card => [card.title, card.body, card.footnote].filter(Boolean).join('\n')).join('\n\n');
 
         // 각 카드 → PNG → storage 업로드
         // 파일명은 변환 1회마다 고유(generation id). 원본 id만 쓰면 재변환이 이미 승인된 자식의 카드 이미지를 덮어쓴다.
@@ -122,7 +130,9 @@ export async function convertContent(ownerId: string, id: string, body: unknown)
 
   // 5) DB insert — 새 채널의 contents row
   // 자동 생성(또는 미승인) 원본의 파생물은 auto(pending_review)로 남는다 — 변환으로 검토를 우회하지 못하게.
-  const newRow = await persistGeneratedContent({ origin: derivedOrigin(source), parentContentId: id,
+  const newRow = await persistGeneratedContent({ origin: derivedOrigin(source),
+      factCheck: checkContentFacts({ text: [source.topic, captionText, (source.keywords ?? []).join(' ')].join('\n\n'), imageText,
+        brandGuide, brandVoice: isBrandVoiceChannel(channel), ...derivedFactInput(source) }), parentContentId: id,
       ownerId,
       channel,
       topic: source.topic,

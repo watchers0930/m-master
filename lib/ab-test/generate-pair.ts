@@ -1,3 +1,5 @@
+import { buildUserPrompt } from '@/lib/claude/fact-policy';
+import { checkContentFacts, isBrandVoiceChannel } from '@/lib/content/fact-check';
 import { persistGeneratedContent, type GenerationCost } from '@/lib/content/persist-generated';
 import { ensureBrandLink } from '@/lib/content/brand-link';
 // lib/ab-test/generate-pair.ts — A/B 변형 동시 생성 + 롤백
@@ -97,13 +99,8 @@ async function generateOneVariant(
   // 변형 지시는 시스템 프롬프트 끝에 append
   const systemPrompt = `${systemPromptBase}\n\n---\n${seed.directive}`;
 
-  const userPrompt = [
-    `주제: ${opts.topic}`,
-    opts.keywords?.length ? `키워드: ${opts.keywords.join(', ')}` : '',
-    ragContext,
-    `${opts.channel} 채널에 최적화된 마케팅 콘텐츠를 작성해주세요.`,
-    `(본 콘텐츠는 A/B 테스트 변형 ${variantKey.toUpperCase()}입니다 — 위 변형 지시를 반드시 준수)`,
-  ].filter(Boolean).join('\n\n');
+  const userPrompt = buildUserPrompt({ topic: opts.topic, channel: opts.channel, keywords: opts.keywords, ragContext })
+    + `\nA/B 테스트 변형 ${variantKey.toUpperCase()}의 지시를 준수하세요.`;
 
   // 1) GPT-4o 비스트리밍 호출
   const client = getClient();
@@ -171,6 +168,7 @@ async function generateOneVariant(
   if (translateKrw > 0) costs.push({ kind:'chat',tokensIn:0,tokensOut:0,krw:translateKrw });
   if (variantKey === 'a' && embeddingTokens > 0) costs.push({ kind:'embedding',tokensIn:embeddingTokens,tokensOut:0,krw:calcEmbeddingKrw(embeddingTokens) });
   const contentData = await persistGeneratedContent({ origin: 'manual',
+      factCheck: checkContentFacts({ text, evidence: ragContext, brandGuide: settings.brand_guide, topic: opts.topic, keywords: opts.keywords, brandVoice: isBrandVoiceChannel(opts.channel) }),
       ownerId: opts.ownerId,
       channel: opts.channel,
       topic: opts.topic,

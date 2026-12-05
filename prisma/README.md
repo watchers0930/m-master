@@ -16,3 +16,27 @@ complete/fail are always accepted so a post that already happened is still recor
 A GA4 property (and stream) can be bound by only one owner (`ga4_property_bound`), since the service account is shared.
 Realtime requires an operator configured web stream ID (`bindGa4({stream: ...})`);
 a missing stream returns unavailable rather than an unscoped property total.
+
+## Content fact guard: required deployment order
+
+The Prisma client selects `contents.fact_check` on detail, edit, review and publish
+locking paths. Deploying the new client before DDL breaks those paths.
+
+1. Back up the target production database and confirm the backup succeeded.
+2. Apply `prisma/manual-migrations/20261204_content_fact_guard.sql` to that same
+   database using the approved manual migration procedure. Do not use `db push`.
+3. Immediately before deployment, run the read-only schema gate with the target
+   database connection supplied by the operator's environment:
+
+   ```sh
+   psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f prisma/content-fact-guard-predeploy.sql
+   ```
+
+   This checks `information_schema.columns` for a nullable JSONB column and fails
+   the command if it is missing or incompatible. A nonzero exit blocks deployment.
+4. Deploy only after the gate succeeds. Verify content detail, edit and review.
+
+The migration is additive and idempotent. For an application rollback, leave the
+nullable column in place. This repository's current deploy workflow does not run
+database migrations or this gate: the release operator must complete steps 1–3
+before triggering it. The SQL filename above is the actual migration filename.

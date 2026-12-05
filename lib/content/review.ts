@@ -2,6 +2,9 @@ import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
 import { notFound, VisibilityError } from '@/lib/visibility/http';
 import type { ContentEditInput, ContentReviewInput } from '@/schemas/content';
+import { factCheckResultSchema } from '@/schemas/content-fact-check';
+import type { FactCheckResult } from '@/types/content-fact-check';
+import { checkContentFacts, FACT_CHECK_FAILED, isBrandVoiceChannel, requiresFactReview, savedCardText } from './fact-check';
 
 export const ACTIVE_CLAIMS = ['claimed', 'sent', 'unknown'];
 export function contentConflict(code: string, updatedAt?: Date): never {
@@ -59,13 +62,51 @@ export async function updateContentBody(ownerId: string, id: string, expected: D
     await assertNoPublishClaim(tx, ownerId, id);
     if (row.status === 'published') contentConflict('already_published');
     if (row.updatedAt.getTime() !== expected.getTime()) contentConflict('version_conflict', row.updatedAt);
-    const reset = row.origin === 'auto' && row.reviewStatus === 'approved';
+    const nextImages = pickList(data.bodyImageUrls, row.bodyImageUrls ?? []);
+    // 이미지만 고쳐도 카드가 남아 있으면 다시 검사한다 — 카드 글 기록이 없는 행이 승인으로 남지 않게(codex 3차 MED-7).
+    const hasTextEdit = data.textBody !== undefined || data.topic !== undefined || data.keywords !== undefined
+      || (data.bodyImageUrls !== undefined && savedCardText(nextImages, row.factCheck) !== undefined);
+    // 본문·주제·키워드가 바뀌면 생성 때와 같은 검사기로 다시 검사한다(저장된 근거 숫자 + 최신 사실표).
+    // 검사 기록이 없는 옛 글도 같은 검사를 거친다 — 근거가 없으니 숫자는 모두 확인 대상(codex HIGH-4·5·6).
+    const factCheck = hasTextEdit ? await recheckFacts(tx, ownerId, row, {
+      text: pick(data.textBody, row.textBody ?? ''), topic: pick(data.topic, row.topic), keywords: pickList(data.keywords, row.keywords),
+      bodyImageUrls: nextImages,
+    }) : undefined;
+    const reset = row.reviewStatus === 'approved' && (row.origin === 'auto' || (!!factCheck && requiresFactReview(factCheck)));
     const changed = await tx.content.updateMany({ where: { id, ownerId, updatedAt: expected }, data: {
-      ...data, updatedAt: nextContentVersion(row.updatedAt),
+      ...data, ...(factCheck ? { factCheck: factCheck as unknown as Prisma.InputJsonValue } : {}), updatedAt: nextContentVersion(row.updatedAt),
       ...(reset ? { reviewStatus: 'pending_review', reviewedAt: null, reviewedBy: null } : {}),
     } });
     if (changed.count !== 1) contentConflict('version_conflict');
     await audit(tx, ownerId, id, 'content.edit');
     if (reset) await audit(tx, ownerId, id, 'content.review_reset');
+  });
+}
+
+type StringUpdate = string | Prisma.StringFieldUpdateOperationsInput | Prisma.NullableStringFieldUpdateOperationsInput | null | undefined;
+function pick(next: StringUpdate, current: string): string {
+  if (next === undefined) return current;
+  if (next === null) return '';
+  return typeof next === 'string' ? next : next.set ?? '';
+}
+function pickList(next: Prisma.ContentUpdateManyMutationInput['keywords' | 'bodyImageUrls'], current: string[]): string[] {
+  if (next === undefined) return current;
+  return Array.isArray(next) ? next : next.set ?? current;
+}
+async function recheckFacts(tx: Prisma.TransactionClient, ownerId: string,
+  row: { channel: string; factCheck: Prisma.JsonValue | null; bodyImageUrls: string[] },
+  next: { text: string; topic: string; keywords: string[]; bodyImageUrls: string[] }): Promise<FactCheckResult> {
+  const saved = factCheckResultSchema.safeParse(row.factCheck);
+  const setting = await tx.setting.findUnique({ where: { ownerId }, select: { brandGuide: true } });
+  // 카드 이미지 글은 수정 화면에서 바뀌지 않는다 — 생성 때 보존한 글로 다시 검사하고, 없으면 검토 대기(codex 2차 HIGH-3).
+  const imageText = savedCardText(next.bodyImageUrls, row.factCheck);
+  if (imageText === null) return { ...FACT_CHECK_FAILED };
+  // 저장된 제목·태그는 AI가 만든 것일 수 있으므로 근거가 아니라 검사 대상이다(codex 2차 HIGH-4). 근거는 생성 때 저장한 숫자뿐.
+  return checkContentFacts({
+    text: [next.topic, next.text, next.keywords.join(' ')].join('\n\n'), evidence: '', topic: '', keywords: [],
+    imageText,
+    brandGuide: (setting?.brandGuide ?? {}) as Record<string, unknown>,
+    brandVoice: isBrandVoiceChannel(row.channel),
+    supportedKeys: saved.success ? saved.data.supported_keys ?? [] : [],
   });
 }

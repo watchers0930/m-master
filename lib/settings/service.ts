@@ -1,3 +1,5 @@
+import { brandGuideSchema } from '@/schemas/brand-facts';
+import { readBrandFacts } from './brand-facts';
 import { prisma } from '@/lib/prisma';
 import { notFound, VisibilityError } from '@/lib/visibility/http';
 import { CredentialCryptoError } from '@/lib/crypto/credentials';
@@ -10,15 +12,17 @@ export async function getSettings(ownerId: string) {
     brandGuide: true, promptTemplates: true, budgetMonthly: true, alertThreshold: true,
     notifications: true, automationDomainId: true,
   } });
-  return { brand_guide: s?.brandGuide ?? {}, prompt_templates: s?.promptTemplates ?? {},
+  const brandGuide = (s?.brandGuide ?? {}) as Record<string, unknown>;
+  return { brand_guide: { ...brandGuide, ...readBrandFacts(brandGuide).facts }, prompt_templates: s?.promptTemplates ?? {},
     budget_monthly: s?.budgetMonthly ?? 500000, alert_threshold: s?.alertThreshold ?? 0.8,
     notifications: s?.notifications ?? { publish_success: true, low_score: true, ai_schedule_complete: true,
       performance_spike: false, budget_80pct: true }, automation_domain_id: s?.automationDomainId ?? null };
 }
 export async function saveSettings(ownerId: string, input: z.infer<typeof settingsSchema>) {
+  const brandGuide = input.brand_guide === undefined ? undefined : brandGuideSchema.parse(input.brand_guide);
   await prisma.$transaction(async tx => {
     if (input.automation_domain_id && !await tx.domain.findFirst({ where: { id: input.automation_domain_id, ownerId }, select: { id: true } })) notFound();
-    const data = { brandGuide: input.brand_guide, promptTemplates: input.prompt_templates,
+    const data = { brandGuide, promptTemplates: input.prompt_templates,
       budgetMonthly: input.budget_monthly, alertThreshold: input.alert_threshold,
       notifications: input.notifications, automationDomainId: input.automation_domain_id };
     await tx.setting.upsert({ where: { ownerId }, create: { ownerId, ...data }, update: data });

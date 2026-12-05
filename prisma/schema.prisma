@@ -85,6 +85,7 @@ model Content { // contents — 핵심 콘텐츠
   textBody      String?   @map("text_body") @db.Text
   imageUrl      String?   @map("image_url")
   bodyImageUrls String[]  @map("body_image_urls") // text[]
+  factCheck     Json?     @map("fact_check")
   scores        Json?     // { seo, readability, brand, legal, avg }
   costKrw       Float     @default(0) @map("cost_krw")
   status        String    @default("draft") // draft | scheduled | published | failed

@@ -1,3 +1,4 @@
+import type { BrandFact, FactCheckResult } from './content-fact-check';
 // types/db.ts — Supabase DB 테이블 타입 정의 (strict, 추측 금지)
 
 export type SourceType = 'pdf' | 'md' | 'docx' | 'url' | 'manual';
@@ -60,6 +61,7 @@ export interface ContentScores {
 }
 
 export interface Content {
+  fact_check: FactCheckResult | null;
   origin: ContentOrigin;
   review_status: ReviewStatus;
   reviewed_at: string | null;
@@ -169,6 +171,9 @@ export type CostLedgerInsert = Omit<CostLedger, 'id' | 'occurred_at'> & {
 // settings
 // ----------------------------------------------------------------
 export interface BrandGuide {
+  capabilities?: BrandFact[];
+  not_supported?: BrandFact[];
+  forbidden_claims?: BrandFact[];
   tone?: string;
   forbidden_words?: string[];
   company_name?: string;

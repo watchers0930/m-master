@@ -1,13 +1,24 @@
 import { Prisma, type PrismaClient } from '@prisma/client';
+import type { FactCheckResult } from '@/types/content-fact-check';
+import { requiresFactReview } from './fact-check';
+import { factCheckResultSchema } from '@/schemas/content-fact-check';
 
 type CreateInput = Omit<Prisma.ContentUncheckedCreateInput,
-  'origin' | 'reviewStatus' | 'reviewedAt' | 'reviewedBy'> & { origin: 'manual' | 'auto' };
+  'origin' | 'reviewStatus' | 'reviewedAt' | 'reviewedBy' | 'factCheck'> & {
+    origin: 'manual' | 'auto'; factCheck: FactCheckResult;
+  };
 /** The only Content insert boundary. Review status is always derived by the server. */
 export async function createContentRecord(db: Prisma.TransactionClient | PrismaClient, input: CreateInput) {
-  const { origin, ...data } = input;
+  const { origin, factCheck, ...data } = input;
+  // Runtime callers and stale workers fail closed too, even when bypassing TypeScript.
+  const parsed = factCheckResultSchema.safeParse(factCheck);
+  const persistedCheck: FactCheckResult = parsed.success ? parsed.data
+    : { unsupported_numbers: [], forbidden_hits: [], warnings: [], error: 'fact_check_failed' };
+  const needsReview = requiresFactReview(persistedCheck);
   if (origin !== 'auto' && origin !== 'manual') throw new Error('Content origin required');
   return db.content.create({ data: {
-    ...data, origin, reviewStatus: origin === 'auto' ? 'pending_review' : 'approved',
+    ...data, origin, factCheck: persistedCheck as unknown as Prisma.InputJsonValue,
+    reviewStatus: origin === 'auto' || needsReview ? 'pending_review' : 'approved',
     reviewedAt: null, reviewedBy: null,
   }, select: { id: true } });
 }

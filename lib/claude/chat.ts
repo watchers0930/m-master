@@ -1,6 +1,7 @@
 // lib/claude/chat.ts — GPT-4o 채팅 완성 래퍼 (서버 전용)
 // Anthropic Sonnet → OpenAI GPT-4o 전환 (2026-05-27)
 import OpenAI from 'openai';
+import { buildFactPolicy } from './fact-policy';
 import type { Channel } from '@/types/db';
 import { getChannelPrompt, getReviewCriteria } from './channel-prompts';
 
@@ -25,8 +26,8 @@ export function buildSystemPrompt(
   templateOverride?: string,
   userTone?: string,
 ): string {
-  if (templateOverride) return templateOverride;
-  return getChannelPrompt(channel, { brandGuide, userTone });
+  const base = templateOverride || getChannelPrompt(channel, { brandGuide, userTone });
+  return `${base}\n\n${buildFactPolicy(brandGuide)}`;
 }
 
 // ----------------------------------------------------------------
@@ -91,11 +92,10 @@ export async function reviewContent(
 - seo(0~100): 핵심 키워드가 제목·첫 문단·결론에 포함됐는가 / 구조: ${criteria.structure} / 글자수 ${criteria.charRange} / ${criteria.imageCount} / ${criteria.extras}
 - readability(0~100): 문단 길이 적절 / 가독성 도구(bullet·표·이모지) 활용 / 도입부 훅 존재 / 결론부 CTA 존재
 - brand(0~100): VESTRA 언급 자연스러운가 / 핵심 메시지(AI권리분석·실시간시세·비대면·전세사기예방) 포함 / 금지어 미사용 / 과장 표현 없음
-- legal(0~100): 부동산등기법·상법·민법 근거 반영 / 구체적 수치·법령 출처 명시 / 허위·과장 표현 없음
+- legal(0~100): 부동산등기법·상법·민법 근거 반영 / 출처 없는 수치·통계·금액·법령 조항이 있으면 감점 / 허위·과장 표현 없음
 
 깊이 감점 기준 (seo·readability 점수에 반영):
 - 사전적 정의만 나열하고 실무 인사이트가 없으면 -15점
-- 구체적 수치·통계·금액 예시가 2개 미만이면 -10점
 - "~하는 것이 좋습니다" 같은 근거 없는 권유만 반복하면 -10점
 - 연도 표기가 없거나 현재 연도(${currentYear}년)가 아닌 과거 연도를 사용하면 -10점
 
