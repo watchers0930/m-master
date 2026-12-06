@@ -18,8 +18,8 @@ const CANDIDATE_CAP = 200;
 
 /**
  * 6-9: 생성 순(createdAt)으로 limit 개만 고르면, 벤더가 오래 끝내지 않는 앞쪽 감사가 매번 자리를 차지해
- * 뒤 감사 수거가 밀렸다. 활성 작업을 가장 오래 손대지 않은 감사부터 고른다 — 처리하면 작업 updatedAt 이
- * 갱신돼 다음 실행에서 뒤로 간다(회전). 활성 작업이 없는 고아(마감만 남음)는 맨 앞.
+ * 뒤 감사 수거가 밀렸다. 작업이 가장 오래전에 처리된 감사부터 고른다 — 처리하면 작업 updatedAt 이
+ * 갱신돼 다음 실행에서 뒤로 간다(회전). 작업이 하나도 없는 감사는 맨 앞.
  */
 export function pickRotation<T extends { createdAt: Date; tasks: { updatedAt: Date }[] }>(rows: T[], limit: number): T[] {
   const key = (r: T) => r.tasks[0]?.updatedAt.getTime() ?? Number.NEGATIVE_INFINITY;
@@ -101,8 +101,9 @@ export async function resumeBatch(input: { limit: number; passes: number }) {
     },
     select: {
       id: true, frozenConfig: true, createdAt: true, domain: { select: { ownerId: true } },
-      // 회전 기준: 활성 작업 중 가장 오래 손대지 않은 시각(claim·수거마다 updatedAt 이 갱신된다).
-      tasks: { where: { status: { in: [...ACTIVE] } }, select: { updatedAt: true }, orderBy: { updatedAt: "asc" }, take: 1 },
+      // 회전 기준: 이 감사의 작업이 마지막으로 처리된 시각(claim·수거·마감마다 updatedAt 이 갱신된다).
+      // 활성 작업 중 최솟값을 쓰면 크론이 손대지 않는 미제출 유료 작업이 늘 최솟값이라 같은 감사가 계속 앞자리였다(codex 12-06 MED).
+      tasks: { select: { updatedAt: true }, orderBy: { updatedAt: "desc" }, take: 1 },
     },
     orderBy: { createdAt: "asc" },
     take: CANDIDATE_CAP,

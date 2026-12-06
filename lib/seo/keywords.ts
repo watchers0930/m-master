@@ -3,8 +3,6 @@ import { PLAN_LIMITS, type PlanKey } from "@/lib/billing/limits";
 import type { Metric } from "./adapters/types";
 import { utcTimestamp } from "@/lib/sql-time";
 import { reclaimKeywordRoom } from "./keyword-reclaim";
-const volumeOf = (m: Pick<Metric, "keyword" | "engine">) =>
-  "searchVolume" in m ? (m as Metric).searchVolume : null;
 export const normalizedKeyword = (v: string) =>
   v.normalize("NFKC").trim().toLowerCase();
 export function isOpportunity(row: {
@@ -57,12 +55,17 @@ export async function writeKeywords(
   const ids = new Map(
     existing.map((k) => [`${k.engine}:${k.normalizedKeyword}`, k.id]),
   );
-  let room = Math.max(0, PLAN_LIMITS[plan].seoKeywordsPerDomain - count);
   // 6-8: 한도가 모자라면 다시 얻을 수 있는 발견 관측치만 정리해 자리를 만들고, 검색량 높은 후보부터 넣는다.
+  // 검색량은 지표(metrics)에서만 읽는다 — 같은 키워드의 관측(observation)이 Map 에서 지표를 덮어도 정렬이 흔들리지 않게.
+  const volumes = new Map(metrics.map((m) => [keyOf(m), m.searchVolume]));
   const fresh = [...candidates].filter(([key]) => !ids.has(key))
-    .sort(([, a], [, b]) => (volumeOf(b) ?? -1) - (volumeOf(a) ?? -1));
-  if (fresh.length > room)
-    room += await reclaimKeywordRoom(tx, { domainId, need: fresh.length - room, keepAuditId: auditId, keepIds: [...ids.values()] });
+    .sort(([a], [b]) => (volumes.get(b) ?? -1) - (volumes.get(a) ?? -1));
+  // 이미 한도를 넘은 경우(플랜 하향 등)도 초과분까지 정리해야 새 행이 들어간다.
+  const free = PLAN_LIMITS[plan].seoKeywordsPerDomain - count;
+  const freed = fresh.length > free
+    ? await reclaimKeywordRoom(tx, { domainId, need: fresh.length - free, keepAuditId: auditId, keepIds: [...ids.values()] })
+    : 0;
+  let room = Math.max(0, free + freed);
   const data: Prisma.SeoKeywordCreateManyInput[] = [];
   for (const [key, m] of fresh) {
     if (ids.has(key) || room <= 0) continue;

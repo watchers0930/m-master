@@ -132,7 +132,8 @@ export async function rankPlans(
     );
     if (existingRow) task.frozenInput.reservedKeywordId = existingRow.id;
   }
-  let room = Math.max(0, PLAN_LIMITS[plan].seoKeywordsPerDomain - count);
+  const free = PLAN_LIMITS[plan].seoKeywordsPerDomain - count;
+  let room = Math.max(0, free);
   const missing = tasks.filter(
     (t) =>
       t.status === "pending" &&
@@ -141,12 +142,12 @@ export async function rankPlans(
       ),
   );
   // 6-8: 한도가 모자라면 발견 관측치를 정리해 자리를 만든다(고른 키워드·이미 있는 행은 지키기).
-  if (missing.length > room)
-    room += await reclaimKeywordRoom(tx, {
+  if (missing.length > free)
+    room = Math.max(0, free + await reclaimKeywordRoom(tx, {
       domainId: config.domainId,
-      need: missing.length - room,
+      need: missing.length - free,
       keepIds: [...selected.map((k) => k.id), ...existing.map((k) => k.id)],
-    });
+    }));
   if (!automatic && missing.length > room)
     throw new VisibilityError(
       "rate_limited",

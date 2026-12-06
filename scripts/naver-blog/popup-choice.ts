@@ -1,21 +1,13 @@
-// scripts/naver-blog/popup-choice.ts — 에디터 알림 팝업에서 누를 버튼 고르기 (Playwright와 분리, 단위 테스트 대상)
+// scripts/naver-blog/popup-choice.ts — 에디터 알림 팝업에서 누를 수 있는 버튼 문구 (Playwright와 분리, 단위 테스트 대상)
 //
 // "작성 중인 글이 있습니다. 이어서 작성하시겠습니까? [취소] [확인]" 에서 '확인'을 누르면 예전 내용 뒤에 새 본문이 이어 붙는다.
 // 예전 코드는 취소·닫기·확인 중 화면 순서상 먼저 나오는 버튼을 눌러, 버튼 순서가 바뀌면 이어쓰기가 됐다(12-06 dry-run 관찰).
-// 문구 우선순위로 고른다: 새 글로 시작하는 버튼 → 닫기 → (이어쓰기 질문이 아닐 때만) 확인 → 첫 버튼.
-const SAFE_FIRST = ['새글', '취소', '닫기'];
-const RESUME_PROMPT = /이어서|작성\s*중인|작성중인|불러오/;
+// 문구로 이어쓰기 질문을 가려내는 방식은 문구가 바뀌면 뚫리고, 위치 번호로 누르면 그사이 순서가 바뀔 수 있다(codex 12-06 HIGH).
+// → '확인'은 어떤 팝업에서도 누르지 않는다. 아래 문구를 우선순위대로 찾아 Playwright 로케이터로 바로 누르고(클릭 시점에 문구 재확인),
+//   없으면 Esc → 레이어 제거(editor.ts)로 닫는다.
+export const SAFE_BUTTON_WORDS = ['새글', '취소', '닫기'] as const;
 
-/** 누를 버튼의 위치. 안전한 버튼이 없으면 -1(호출부가 Escape 로 닫는다). */
-export function pickDismissIndex(popupText: string, labels: string[]): number {
-  const norm = labels.map((l) => l.replace(/\s+/g, ''));
-  for (const word of SAFE_FIRST) {
-    const i = norm.findIndex((l) => l.includes(word));
-    if (i >= 0) return i;
-  }
-  // 이어쓰기 질문에서는 '확인'·첫 버튼이 곧 이어쓰기일 수 있다 — 누르지 않는다.
-  if (RESUME_PROMPT.test(popupText)) return -1;
-  const ok = norm.findIndex((l) => l.includes('확인'));
-  if (ok >= 0) return ok;
-  return labels.length > 0 ? 0 : -1;
+/** 버튼 문구 패턴 — 글자 사이 공백 허용('새 글 쓰기', '취 소'). '확인'·'이어쓰기'는 어떤 패턴에도 걸리지 않는다. */
+export function buttonTextPattern(word: (typeof SAFE_BUTTON_WORDS)[number]): RegExp {
+  return new RegExp([...word].join('\\s*'));
 }

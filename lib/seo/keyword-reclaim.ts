@@ -5,7 +5,8 @@ import type { Prisma } from "@prisma/client";
  * 한도가 모자랄 때 '다시 얻을 수 있는 발견 관측치'만 정리해 자리를 만든다. 지우는 행의 조건(모두 만족):
  *  - 순위 기록(seo_rankings)·월별 수요(seo_demand_points)가 없다 → 이력 손실 없음(둘 다 키워드 삭제 시 cascade)
  *  - 유료 지표(난이도·CPC·광고 경쟁도·광고 가치)가 없다 → 비용 들여 얻은 값은 지키지 않는다
- *  - 예약 행(reservationOnly)이 아니고, 진행 중 작업의 frozenInput.reservedKeywordId 가 가리키지 않는다
+ *  - 예약 행(reservationOnly)이 아니고, 끝나지 않은 작업의 입력(frozen_input) 어디에도 이 키워드 ID 가 없다
+ *    (reservedKeywordId·지표 작업 keywordIds 배열 등 키 이름과 무관 — cuid 는 고유 문자열이라 부분 일치가 곧 참조. codex 12-06 HIGH)
  *  - keepAuditId(이번 진단)에서 다시 관측된 것이 아니고, keepIds 에 들지 않는다
  * 검색량이 낮은 것부터, 오래 갱신되지 않은 것부터 지운다. 소유자 잠금 안에서 호출한다.
  */
@@ -28,8 +29,8 @@ export async function reclaimKeywordRoom(
         AND NOT EXISTS (SELECT 1 FROM seo_demand_points p WHERE p.keyword_id = k.id)
         AND NOT EXISTS (
           SELECT 1 FROM seo_tasks t
-          WHERE t.status IN ('pending', 'claimed', 'submitted')
-            AND t.frozen_input @> jsonb_build_object('reservedKeywordId', k.id))
+          WHERE t.status IN ('pending', 'claimed', 'submitted', 'uncertain')
+            AND strpos(t.frozen_input::text, k.id) > 0)
       ORDER BY COALESCE(k.search_volume, -1) ASC, k.updated_at ASC, k.id
       LIMIT ${need}
       FOR UPDATE SKIP LOCKED
