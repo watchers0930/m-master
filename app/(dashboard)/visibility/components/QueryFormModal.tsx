@@ -1,6 +1,6 @@
 // app/(dashboard)/visibility/components/QueryFormModal.tsx
 // 질문 생성·수정 폼 모달. 클라이언트 검증은 UX 보조이고, 최종 검증은 서버(zod)가 수행.
-// 설계 §3.4 입력 상한을 화면에서 미리 안내: query 1~1000 / brand 1~20 / competitor 0~20 / engine 1~5(시장별 지원 엔진만).
+// 설계 §3.4 입력 상한을 화면에서 미리 안내: query 1~1000 / brand 1~20 / competitor 0~20 / engine 1~전체 엔진 수(시장별 지원 엔진만).
 // 접근성(MED7): role=dialog·aria-modal·제목 연결·초기 포커스·포커스 트랩·Escape·포커스 복원,
 //   필드 id/htmlFor, 엔진 버튼 aria-pressed.
 // 저장 중(MED8): 배경·×·Escape 등 모든 닫기 경로를 차단하고 필드를 비활성화해
@@ -93,7 +93,7 @@ export function QueryFormModal({ initial, defaultMarket, submitting, errorMessag
     if (brandAliases.some((a) => a.length > 100)) e.push('브랜드 별칭은 각 100자 이하여야 합니다');
     if (competitorAliases.length > 20) e.push('경쟁사 별칭은 최대 20개입니다');
     if (competitorAliases.some((a) => a.length > 100)) e.push('경쟁사 별칭은 각 100자 이하여야 합니다');
-    if (selectedEngines.length < 1 || selectedEngines.length > 5) e.push('엔진은 1~5개 선택해야 합니다');
+    if (selectedEngines.length < 1 || selectedEngines.length > ALL_ENGINES.length) e.push(`엔진은 1~${ALL_ENGINES.length}개 선택해야 합니다`);
     return e;
   }, [query, brandAliases, competitorAliases, selectedEngines]);
 
@@ -307,7 +307,7 @@ export function QueryFormModal({ initial, defaultMarket, submitting, errorMessag
                 );
               })}
             </div>
-            <p style={hint}>{selectedEngines.length}개 선택 (1~5개)</p>
+            <p style={hint}>{selectedEngines.length}개 선택 (1~{ALL_ENGINES.length}개)</p>
           </div>
 
           {errors.length > 0 && (

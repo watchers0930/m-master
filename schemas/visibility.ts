@@ -6,7 +6,7 @@ export const idSchema = z.string().cuid();
 export const enginesSchema = z
   .array(engineSchema)
   .min(1)
-  .max(5)
+  .max(engineSchema.options.length) // 엔진이 늘면(12-06 구글 AI 모드) 상한도 같이 — 고정 5는 한국 기본 6개 저장을 막았다(codex MED)
   .refine(
     (v) => new Set(v).size === v.length,
     "엔진 중복은 허용되지 않습니다.",
