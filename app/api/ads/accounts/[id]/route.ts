@@ -1,9 +1,10 @@
-// app/api/ads/accounts/[id]/route.ts — 광고 계정 상세+채널(GET), 키 교체·비즈채널 선택(PATCH), 해제(DELETE).
+// app/api/ads/accounts/[id]/route.ts — 광고 계정 상세+채널(GET), 키 교체·비즈채널 선택·전환 추적 설정·설치 확인(PATCH), 해제(DELETE).
 // 인증: adsRoute = authenticated(requireSession, request, { requireOrigin: true }) → assertAdsOwner(허용목록) — lib/ads/http.ts.
 // 모든 조회는 세션 ownerId 범위 — 남의 계정 id는 404(IDOR). 허용목록 밖은 404, 변이는 같은 출처 증명 필수.
 import { logAudit } from "@/lib/audit/logger";
 import { disconnectAccount, getAccount, replaceKeys, selectChannel } from "@/lib/ads/accounts";
 import { adsRoute } from "@/lib/ads/http";
+import { checkTracking, saveTrackingSettings } from "@/lib/ads/tracking/service";
 import { jsonOk, parseBody, readJsonBody } from "@/lib/visibility/http";
 import { adsAccountPatchSchema } from "@/schemas/ads";
 
@@ -25,6 +26,12 @@ export async function PATCH(request: Request, context: Context) {
       await logAudit({ actor: ownerId, action: "ads.account.replace_keys", targetType: "ad_account", targetId: account.id });
       return jsonOk(account);
     }
+    if (input.action === "set_tracking") {
+      const account = await saveTrackingSettings(ownerId, id, input);
+      await logAudit({ actor: ownerId, action: "ads.account.set_tracking", targetType: "ad_account", targetId: account.id, payload: { hasKey: input.wcsKey !== null, types: input.conversionTypes } });
+      return jsonOk(account);
+    }
+    if (input.action === "check_tracking") return jsonOk(await checkTracking(ownerId, id));
     const account = await selectChannel(ownerId, id, input.channelId);
     await logAudit({ actor: ownerId, action: "ads.account.select_channel", targetType: "ad_account", targetId: account.id, payload: { channelId: input.channelId } });
     return jsonOk(account);

@@ -59,6 +59,9 @@ export const replaceAdKeys = (id: string, keys: { apiKey: string; secretKey: str
   send<AdAccountDTO>(`/api/ads/accounts/${seg(id)}`, jsonInit('PATCH', { action: 'replace_keys', apiKey: keys.apiKey, secretKey: keys.secretKey }));
 export const selectAdChannel = (id: string, channelId: string) =>
   send<AdAccountDTO>(`/api/ads/accounts/${seg(id)}`, jsonInit('PATCH', { action: 'select_channel', channelId }));
+export const saveAdTracking = (id: string, body: { wcsKey: string | null; conversionTypes: string[] }) =>
+  send<AdAccountDTO>(`/api/ads/accounts/${seg(id)}`, jsonInit('PATCH', { action: 'set_tracking', ...body }));
+export const checkAdTracking = (id: string) => send<AdAccountDTO>(`/api/ads/accounts/${seg(id)}`, jsonInit('PATCH', { action: 'check_tracking' }));
 export const disconnectAdAccount = (id: string) => send<AdAccountDTO>(`/api/ads/accounts/${seg(id)}`, { method: 'DELETE' });
 export const getAdOverview = (id: string) => send<AdOverviewDTO>(`/api/ads/accounts/${seg(id)}/overview`);
 

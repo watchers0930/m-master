@@ -7,6 +7,7 @@ export const CRON_EXPECTATIONS: Record<string, CronExpectation> = {
   "ads-guard": { label: "광고 지출 감시(30분)", maxGapMinutes: 90 },
   "ads-inspect": { label: "광고 심사 동기화(30분)", maxGapMinutes: 90 },
   "ads-stats": { label: "광고 성과 수집(매일 06시)", maxGapMinutes: 26 * 60 },
+  "ads-tracking": { label: "전환 추적 설치 확인(매일 06시 30분)", maxGapMinutes: 26 * 60 },
   "seo-resume": { label: "SEO 결과 수거(15분)", maxGapMinutes: 60 },
   "schedule-publish": { label: "예약 발행(15분)", maxGapMinutes: 60 },
   "content-generate": { label: "초안 생성(매일 09~11시)", maxGapMinutes: 28 * 60 },

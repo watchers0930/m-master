@@ -1,3 +1,4 @@
+import type { TrackingCheck } from "@/lib/ads/tracking/check";
 // types/ads.ts — 광고 API 응답 DTO(서버·클라이언트 공용). 키 원문·암호문은 어떤 DTO에도 없다(화면엔 keyLast4만).
 
 export type AdAccountStatus = "active" | "invalid_key" | "disconnecting" | "disabled"; // disconnecting = 해제 진행 중(다른 모든 호출 거부)
@@ -20,6 +21,8 @@ export type AdAccountDTO = {
   createdAt: string;
   /** 'disconnecting'이 10분 넘게 이어짐(죽은 해제) — 화면이 '해제 다시 시도'를 보인다(서버가 같은 DELETE로 재점유) */
   disconnectStuck: boolean;
+  /** 네이버 전환 추적(4.5단계): 공통키·측정할 전환 유형·마지막 설치 확인 결과 */
+  tracking: { wcsKey: string | null; conversionTypes: string[]; check: TrackingCheck | null };
 };
 
 export type AdChannelDTO = {

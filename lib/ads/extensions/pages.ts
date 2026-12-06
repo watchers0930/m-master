@@ -52,8 +52,8 @@ async function getSameHost(url: string, host: string, fetchImpl: Fetch): Promise
 
 const decode = (s: string) => s.replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'");
 
-/** 200 응답 본문(상한까지). 본문을 읽다 끊기면(타임아웃 등) null — 한 페이지 오류가 초안 전체를 깨지 않게(codex MED). */
-async function getText(url: string, host: string, fetchImpl: Fetch, max: number): Promise<string | null> {
+/** 200 응답 본문(상한까지, 같은 호스트 리다이렉트만). 끊기면 null — 확장소재 초안·전환 추적 설치 확인(tracking/service.ts)이 같이 쓴다. */
+export async function getText(url: string, host: string, fetchImpl: Fetch, max: number): Promise<string | null> {
   const res = await getSameHost(url, host, fetchImpl);
   if (!res || res.status !== 200) { await res?.body?.cancel().catch(() => {}); return null; }
   try {

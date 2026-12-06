@@ -8,6 +8,7 @@ import type { ErrorView } from '@/lib/api/ads-format';
 import { lockErrorView } from '@/lib/api/ads-safety';
 import { LAUNCH_LABEL, LAUNCH_ORDER, launchResultView, planLaunch } from '@/lib/api/ads-launch';
 import { useLaunchAll } from '@/hooks/useAdsOverview';
+import { TRACKING_LABEL, isTrackingTrusted } from '@/lib/ads/tracking/check';
 import type { AdOverviewDTO } from '@/types/ads';
 import { usePageLockNotices } from './LockNotices';
 import { Notice, subText } from './ui';
@@ -24,7 +25,11 @@ export function LaunchAllButton({ overview, proposalId, accountId }: { overview:
     .map(([t, n]) => `${LAUNCH_LABEL[t]} ${n}`).join(' · ');
   const run = () => {
     const cap = overview.account.dailyCapKrw.toLocaleString('ko-KR');
-    if (!confirm(`이 제안의 꺼진 항목 ${total}개(${counts})를 차례로 켭니다. 켜면 광고가 노출되고 비용이 나갑니다(하루 상한 ${cap}원). 계속할까요?`)) return;
+    // 4.5단계: 전환 추적이 확인되지 않은 계정은 경고만(차단 아님) — 켜도 가입·구매 성과를 알 수 없다.
+    const tracking = overview.account.tracking.check?.status;
+    const trackingWarn = isTrackingTrusted(tracking) ? '' :
+      `\n\n⚠️ 전환 추적이 확인되지 않았습니다(${tracking ? TRACKING_LABEL[tracking] : '확인 기록 없음'}). 켜도 가입·구매 같은 성과를 알 수 없습니다. 광고 계정 화면의 '전환 추적'에서 먼저 확인하는 것을 권합니다.`;
+    if (!confirm(`이 제안의 꺼진 항목 ${total}개(${counts})를 차례로 켭니다. 켜면 광고가 노출되고 비용이 나갑니다(하루 상한 ${cap}원).${trackingWarn}\n\n계속할까요?`)) return;
     setView(null);
     launch.mutate(plan.items, {
       onSuccess: (r) => {

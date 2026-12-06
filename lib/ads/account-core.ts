@@ -3,6 +3,8 @@
 // - 저장 계정 호출에서 ads_auth_failed → markInvalidKey(active → invalid_key + 알림 ads.key_invalid).
 //   이후 clientForAccount가 status !== 'active'를 네트워크 전에 거부하므로 그 계정의 호출은 0이 된다(크론 포함).
 import type { AdAccount, Prisma } from "@prisma/client";
+import { readTrackingCheck } from "./tracking/check";
+import { CONVERSION_CODES } from "./tracking/spec";
 import { prisma } from "@/lib/prisma";
 import { NaverAdsError, clientForAccount, type NaverAdsBudget, type NaverAdsClient, type NaverAdsClock } from "@/lib/external/naver-searchad";
 import { VisibilityError } from "@/lib/visibility/errors";
@@ -21,6 +23,7 @@ export const STALE_CLAIM_MS = 10 * 60_000;
 export const DTO_SELECT = {
   id: true, naverCustomerId: true, label: true, keyLast4: true, status: true, dailyCapKrw: true, sharedBudgetKrw: true,
   maxBidKrw: true, sharedBudgetId: true, businessChannelId: true, lastVerifiedAt: true, createdAt: true, updatedAt: true,
+  wcsKey: true, conversionTypes: true, trackingCheck: true,
 } satisfies Prisma.AdAccountSelect;
 type DtoRow = Prisma.AdAccountGetPayload<{ select: typeof DTO_SELECT }>;
 const STATUSES: readonly string[] = ["active", "invalid_key", "disconnecting", "disabled"];
@@ -34,6 +37,11 @@ export function toAccountDTO(r: DtoRow, now: Date = new Date()): AdAccountDTO {
     sharedBudgetId: r.sharedBudgetId, businessChannelId: r.businessChannelId,
     lastVerifiedAt: r.lastVerifiedAt?.toISOString() ?? null, createdAt: r.createdAt.toISOString(),
     disconnectStuck: status === "disconnecting" && r.updatedAt.getTime() < now.getTime() - STALE_CLAIM_MS,
+    tracking: {
+      wcsKey: r.wcsKey,
+      conversionTypes: Array.isArray(r.conversionTypes) ? r.conversionTypes.filter((c): c is string => typeof c === "string" && CONVERSION_CODES.includes(c)) : [],
+      check: readTrackingCheck(r.trackingCheck),
+    },
   };
 }
 

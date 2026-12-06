@@ -3,6 +3,7 @@
 // - 오류 메시지는 고정 문구다(입력값을 되돌려 싣지 않는다).
 import { z } from "zod";
 import { entityId } from "@/schemas/id";
+import { CONVERSION_CODES, MAX_CONVERSION_TYPES, WCS_KEY_RE } from "@/lib/ads/tracking/spec";
 
 export const NAVER_ID_RE = /^[A-Za-z0-9_-]{1,64}$/; // nccCampaignId·sharedBudgetId·nccBusinessChannelId — URL 경로에 그대로 들어간다
 const PRINTABLE_ASCII = /^[\x21-\x7e]+$/;
@@ -24,7 +25,15 @@ export type AdsConnectInput = z.infer<typeof adsConnectSchema>;
 
 export const adsReplaceKeysSchema = z.strictObject({ action: z.literal("replace_keys"), apiKey: adsKey, secretKey: adsKey });
 export const adsSelectChannelSchema = z.strictObject({ action: z.literal("select_channel"), channelId: adsChannelIdSchema });
-export const adsAccountPatchSchema = z.discriminatedUnion("action", [adsReplaceKeysSchema, adsSelectChannelSchema]);
+// 4.5단계 전환 추적: 공통키(비우면 null)·측정할 전환 유형(공식 코드만, 최대 10개·중복 없음) / 설치 확인 실행
+export const adsSetTrackingSchema = z.strictObject({
+  action: z.literal("set_tracking"),
+  wcsKey: z.string().trim().regex(WCS_KEY_RE, "공통키 형식이 올바르지 않습니다(s_로 시작).").nullable(),
+  conversionTypes: z.array(z.enum(CONVERSION_CODES as [string, ...string[]])).max(MAX_CONVERSION_TYPES, `전환 유형은 최대 ${MAX_CONVERSION_TYPES}개입니다.`)
+    .refine((v) => new Set(v).size === v.length, "전환 유형이 중복됐습니다."),
+});
+export const adsCheckTrackingSchema = z.strictObject({ action: z.literal("check_tracking") });
+export const adsAccountPatchSchema = z.discriminatedUnion("action", [adsReplaceKeysSchema, adsSelectChannelSchema, adsSetTrackingSchema, adsCheckTrackingSchema]);
 export type AdsReplaceKeysInput = Pick<z.infer<typeof adsReplaceKeysSchema>, "apiKey" | "secretKey">;
 
 // ── 네이버 응답 형태(명세 naver/searchad-apidoc ncc). 필요한 필드만 엄격히, 나머지는 버린다 ──

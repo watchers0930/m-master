@@ -2,17 +2,19 @@
 // - '노출 가능' = 켜진 캠페인 → 그 아래 켜진 그룹 → 그 그룹의 켜지고 심사 통과한 키워드와 소재가 함께 있는 경로가 하나라도 있을 때
 //   (항목별 개수만 보면 서로 다른 그룹의 키워드·소재로 '노출 가능' 오판 — codex MED). 2026-11-26 캠페인만 켜져 노출 0이던 사례가 출발점.
 // - 확장소재 있는 그룹 수(MINTEQ 등록분, ad_extensions)도 한 줄로 보인다(판정 단계는 바꾸지 않는다).
+// - 전환 추적(4.5단계): 설치 확인 상태 한 줄, 노출 중인데 미확인이거나 최근 7일 전환 0이면 주의.
 // - 심사 동기화·성과 수집 크론의 생존은 checks/crons.ts가 본다(여기서는 성과 행이 없으면 '0'이 아니라 '기록 없음').
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { kstDate, MAX_ATTEMPTS } from "@/lib/ads/alerts";
 import { ago, krw, type CheckContext, type CheckResult } from "../types";
+import { isTrackingTrusted, readTrackingCheck, TRACKING_LABEL } from "@/lib/ads/tracking/check";
 
 export const GUARD_STALE_MINUTES = 90; // 감시는 30분마다 — 3회 연속 빠지면 이상
 export const BIZMONEY_WARN_KRW = 10000;
 export const MAX_ACCOUNTS = 100;
 
-type Account = { id: string; label: string; status: string; last_guard_at: Date | null; last_bizmoney_krw: number | null };
+type Account = { id: string; label: string; status: string; last_guard_at: Date | null; last_bizmoney_krw: number | null; wcs_key: string | null; tracking_check: unknown };
 type State = {
   c_on: number; c_total: number; g_on: number; g_total: number; k_on: number; k_total: number; r_on: number; r_total: number; serving: boolean;
   g_ext: number;
@@ -25,7 +27,7 @@ export async function checkAds({ now }: CheckContext, db: Pick<Prisma.Transactio
   if (!total) return { ...base, level: "info", summary: "연결된 광고 계정이 없습니다.", lines: [] };
   // 감시가 가장 오래 안 돈 계정부터(멈춘 계정이 상한 밖으로 밀리지 않게).
   const accounts = await db.$queryRaw<Account[]>`
-    SELECT id, label, status, last_guard_at, last_bizmoney_krw FROM ad_accounts
+    SELECT id, label, status, last_guard_at, last_bizmoney_krw, wcs_key, tracking_check FROM ad_accounts
     ORDER BY last_guard_at ASC NULLS FIRST, id LIMIT ${MAX_ACCOUNTS}`;
   const yesterday = kstDate(new Date(now.getTime() - 864e5));
   let level = "ok" as CheckResult["level"];
@@ -80,6 +82,17 @@ export async function checkAds({ now }: CheckContext, db: Pick<Prisma.Transactio
       lines.push(`${head} 어제(${yesterday}) 성과 기록 없음${s.serving ? " ⚠️노출 중인데 수집 안 됨" : ""}`);
     } else {
       lines.push(`${head} 어제(${yesterday}) 노출 ${p.imp} · 클릭 ${p.clk} · 지출 ${krw(p.cost)} · 전환 ${p.ccnt}`);
+    }
+    // 4.5단계 전환 추적: 설치 확인 상태 + 노출 중인데 최근 7일 전환 0이면 주의(추적이 깨졌거나 전환이 없는 것 — 둘 다 볼 일).
+    const tracking = readTrackingCheck(a.tracking_check);
+    const tStatus = a.wcs_key ? tracking?.status ?? null : "not_configured";
+    if (s.serving && !isTrackingTrusted(tStatus)) raise("warn");
+    lines.push(`${head} 전환 추적 ${tStatus ? TRACKING_LABEL[tStatus] : "아직 확인 안 함"}${tracking ? ` (확인 ${ago(new Date(tracking.checkedAt), now)})` : ""}`);
+    if (s.serving) {
+      const [w] = await db.$queryRaw<{ ccnt: number; rows: number }[]>`
+        SELECT coalesce(sum(ccnt),0)::int AS ccnt, count(*)::int AS rows FROM ad_performance_daily
+        WHERE ad_account_id = ${a.id} AND entity_type = 'campaign' AND date > ${yesterday}::date - 7 AND date <= ${yesterday}::date`;
+      if (w.rows > 0 && w.ccnt === 0) { raise("warn"); lines.push(`${head} ⚠️노출 중인데 최근 7일 전환 0 — 전환 추적 설치·검수 상태를 확인하세요`); }
     }
   }
   if (total > accounts.length) { raise("warn"); lines.push(`외 ${total - accounts.length}개 계정은 이번 보고서에서 생략(상한 ${MAX_ACCOUNTS})`); }
