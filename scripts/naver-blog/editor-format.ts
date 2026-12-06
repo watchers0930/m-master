@@ -54,9 +54,11 @@ export async function insertLeadingMarker(page: Page, text: string): Promise<str
 }
 
 export async function typeWithFormatting(page: Page, text: string): Promise<void> {
-  text = await insertLeadingMarker(page, text);
   // **bold**와 *italic* 구간 분리
   const parts = text.split(/(\*\*[^*]+?\*\*|\*[^*]+?\*)/g);
+  // 줄 머리 번호는 서식을 켠 뒤 첫 글자에서 처리한다 — '**1. 항목**'처럼 강조로 감싼 번호도 자동 목록이 되지 않게(codex 16차 MED)
+  let lineStart = true;
+  const leading = async (t: string) => { if (!lineStart) return t; lineStart = false; return insertLeadingMarker(page, t); };
 
   for (const part of parts) {
     if (!part) continue;
@@ -67,7 +69,7 @@ export async function typeWithFormatting(page: Page, text: string): Promise<void
       await setHighlightColor(page, COLOR_HIGHLIGHT);
       await setTextColor(page, COLOR_ACCENT);
       await page.keyboard.press(`${MOD_KEY}+b`);
-      await page.keyboard.type(inner, { delay: 5 });
+      await page.keyboard.type(await leading(inner), { delay: 5 });
       await page.keyboard.press(`${MOD_KEY}+b`);
       await clearHighlightColor(page);
       await setTextColor(page, COLOR_NORMAL);
@@ -75,11 +77,11 @@ export async function typeWithFormatting(page: Page, text: string): Promise<void
       // 이탤릭 텍스트
       const inner = part.slice(1, -1);
       await page.keyboard.press(`${MOD_KEY}+i`);
-      await page.keyboard.type(inner, { delay: 5 });
+      await page.keyboard.type(await leading(inner), { delay: 5 });
       await page.keyboard.press(`${MOD_KEY}+i`);
     } else {
       // 일반 텍스트 — 소프트 블랙
-      await page.keyboard.type(part, { delay: 5 });
+      await page.keyboard.type(await leading(part), { delay: 5 });
     }
   }
 }
@@ -141,12 +143,15 @@ export async function clearHighlightColor(page: Page): Promise<void> {
 }
 
 /** 마크다운 테이블을 SE 에디터에서 볼드 헤더 + 줄바꿈 텍스트로 렌더링 */
+/** 표 한 줄의 칸 — 양끝 '|'만 떼고 안쪽 빈 칸은 보존한다(빈 칸을 지우면 뒤 칸이 앞으로 당겨져 열 의미가 바뀜, codex 16차 MED). */
+export function tableCells(row: string): string[] {
+  return row.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map(c => c.trim());
+}
+
 export async function typeTableBlock(page: Page, tableLines: string[]): Promise<void> {
   // 첫 줄: 헤더, 두번째: 구분선, 나머지: 데이터
-  const headers = tableLines[0].split('|').filter(c => c.trim()).map(c => c.trim());
-  const dataRows = tableLines.slice(2).map(row =>
-    row.split('|').filter(c => c.trim()).map(c => c.trim()),
-  );
+  const headers = tableCells(tableLines[0]);
+  const dataRows = tableLines.slice(2).map(tableCells);
 
   // 헤더 볼드 + 다크 블루그레이
   await setTextColor(page, COLOR_TABLE_HEAD);

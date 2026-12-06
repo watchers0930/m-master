@@ -168,3 +168,20 @@ test('표 구분선은 칸이 여럿이어도 인식하고, 줄 머리 번호는
   assert.equal(await insertLeadingMarker(page, '• 소유권: 확인'), '• 소유권: 확인');
   assert.deepEqual(calls, ['2. ', '10) ']);
 });
+
+test('표 빈 칸 보존, 강조로 감싼 줄 머리 번호도 키 입력 없이(codex 16차 MED 2건)', async () => {
+  const { tableCells, typeWithFormatting } = require('../editor-format.ts');
+  assert.deepEqual(tableCells('|근저당||확인|'), ['근저당', '', '확인']);
+  assert.deepEqual(tableCells('| 권리 | 금액 | 비고 |'), ['권리', '금액', '비고']);
+  const ev = [];
+  const fl = { locator: () => ({ first: () => ({ click: async () => {}, isVisible: async () => false }), click: async () => {}, isVisible: async () => false }) };
+  const page = { frameLocator: () => fl, waitForTimeout: async () => {},
+    keyboard: { insertText: async t => ev.push(['insert', t]), type: async t => ev.push(['type', t]), press: async k => ev.push(['press', k]) } };
+  await typeWithFormatting(page, '**1. 첫 항목** 설명');
+  const firstText = ev.find(e => e[0] === 'insert' || e[0] === 'type');
+  assert.deepEqual(firstText, ['insert', '1. '], '강조 안 번호도 insertText');
+  assert.ok(ev.some(e => e[0] === 'type' && e[1] === '첫 항목'));
+  ev.length = 0;
+  await typeWithFormatting(page, '본문 **2. 가운데** 번호');
+  assert.ok(!ev.some(e => e[0] === 'insert'), '줄 머리가 아니면 그대로 입력');
+});
