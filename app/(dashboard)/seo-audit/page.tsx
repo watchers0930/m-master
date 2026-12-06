@@ -12,6 +12,7 @@ import { SeoGate, useSeoAccess } from './components/SeoGate';
 import { DomainBar } from '../components/domain/DomainBar';
 import { readSelectedDomain, writeSelectedDomain } from '../components/domain/selected-domain';
 import { AuditRunPanel } from './components/AuditRunPanel';
+import { ReauditSetting } from './components/ReauditSetting';
 import { AuditStatus } from './components/AuditStatus';
 import { TechnicalScoreCard } from './components/TechnicalScoreCard';
 import { TechnicalChecklist } from './components/TechnicalChecklist';
@@ -163,6 +164,7 @@ function SeoAuditContent() {
             selectedAuditId={activeAuditId}
             onAudit={handleAuditResult}
           />
+          {canWrite && <ReauditSetting />}
 
           {/* 활성 진단 상세 — 선택했는데 조회 실패/대기면 분리 표시·재조회(지적 7) */}
           {activeAuditId && detailQuery.isError && (

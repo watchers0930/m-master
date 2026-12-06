@@ -63,6 +63,8 @@ export const rankingSchema = z
   .strictObject({ ...base, keywordIds: ids, engines })
   .refine((v) => v.keywordIds.length * v.engines.length <= 10);
 export const resumeSchema = z.strictObject({});
+// 6-5 정기 재진단 주기: 끔(null) 또는 7·14·30일
+export const seoReauditSchema = z.strictObject({ days: z.union([z.literal(7), z.literal(14), z.literal(30), z.null()]) });
 export const seoCronSchema = z.strictObject({
   limit: z.coerce.number().int().min(1).max(20).default(10),
   passes: z.coerce.number().int().min(1).max(10).default(6),

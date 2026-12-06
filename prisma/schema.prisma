@@ -948,6 +948,7 @@ model Setting { // settings — 유저별 설정
   budgetMonthly   Int    @default(500000) @map("budget_monthly")
   alertThreshold  Float  @default(0.8) @map("alert_threshold")
   notifications   Json   @default("{}") @map("notifications")
+  seoReauditDays  Int?   @map("seo_reaudit_days") // 6-5 정기 SEO 재진단 주기(일). null = 끔(기본) — lib/seo/reaudit.ts
   owner User @relation(fields: [ownerId], references: [id])
   @@unique([ownerId])
   @@map("settings")

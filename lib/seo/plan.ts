@@ -16,6 +16,8 @@ export interface RunInput {
   engines?: SeoEngine[];
   keywordIds?: string[];
   keywords?: string[];
+  /** 6-5: 정기 재진단 크론이 만든 진단. 이 표시가 있는 진단만 크론이 유료 제출을 이어 간다(사용자 진단은 화면에서만). */
+  trigger?: "schedule";
 }
 export interface Config extends RunInput {
   host: string;

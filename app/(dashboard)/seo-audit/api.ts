@@ -160,3 +160,12 @@ export async function refreshRankings(body: RefreshRankingsBody): Promise<SeoAud
 export async function listDomains(limit = 100): Promise<DomainDTO[]> {
   return request<DomainDTO[]>(`/api/domains?limit=${limit}`);
 }
+
+// ── 6-5 정기 재진단 주기 (GET·PUT /api/seo/reaudit) — 설정만, 무과금 ──
+export type ReauditDays = 7 | 14 | 30 | null;
+export async function getReaudit(): Promise<{ days: ReauditDays }> {
+  return request<{ days: ReauditDays }>('/api/seo/reaudit');
+}
+export async function setReaudit(days: ReauditDays): Promise<{ days: ReauditDays }> {
+  return request<{ days: ReauditDays }>('/api/seo/reaudit', jsonInit('PUT', { days }));
+}
