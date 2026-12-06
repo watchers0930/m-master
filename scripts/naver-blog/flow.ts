@@ -27,7 +27,7 @@ export interface FlowDeps {
   deadlineMs: number;
   publish: (item: PendingItem, hooks: PublishHooks, progress: PublishProgress) => Promise<PublishOutcome>;
   retryDelayMs?: number;
-  /** 예약 실행 마감(schedule-window.ts). 발행 버튼 직전에 지났으면 게시하지 않는다. 수동 실행은 null. */
+  /** 예약 실행 마감(schedule-window.ts). 시간 상한(deadlineMs)과 합쳐 짧은 쪽으로 중단한다. 수동 실행은 null. */
   notAfter?: () => Date | null;
 }
 
@@ -88,29 +88,34 @@ async function executeClaim(item: PendingItem, deps: FlowDeps, progress: Publish
   const hooks: PublishHooks = {
     beforePublish: async () => {
       if (progress.cancelled) throw new VerifyRejected('cancelled');
-      const notAfter = deps.notAfter?.();
-      if (notAfter && Date.now() >= notAfter.getTime()) throw new VerifyRejected('late_schedule');
       await verifyOrThrow(deps.api, item, delay);
       console.log('[verify] 게시 직전 확인 통과');
     },
   };
+  // 예약 마감(schedule-window.ts)은 별도 검사 지점이 아니라 이 시간 상한 하나에 합친다 — 검사 지점을 늘려도 최종 클릭과의 틈이
+  // 남았다(codex 12·13차 HIGH). 상한이 울리면 progress.cancelled 가 켜지고, 최종 클릭 직전 같은 동기 구간에서 막힌다(publish.ts).
+  // 한계: 마감 전에 시작된 최종 클릭은 끝까지 간다(Playwright 동작 상한) — 기존 시간 상한과 같은 의미.
+  const notAfter = deps.notAfter?.() ?? null;
+  const untilNotAfter = notAfter ? notAfter.getTime() - Date.now() : Infinity;
+  if (untilNotAfter <= 0) {
+    console.error('[예약] 마감 지남 — 게시하지 않음');
+    return notPosted('late_schedule');
+  }
+  const limitMs = Math.min(deps.deadlineMs, untilNotAfter);
+  const limitReason: FailReason = untilNotAfter < deps.deadlineMs ? 'late_schedule' : 'timeout';
   let timer: ReturnType<typeof setTimeout> | undefined;
-  const deadline = new Promise<'timeout'>(resolve => { timer = setTimeout(() => resolve('timeout'), deps.deadlineMs); });
+  const deadline = new Promise<'timeout'>(resolve => { timer = setTimeout(() => resolve('timeout'), limitMs); });
   const outcome = await Promise.race([deps.publish(item, hooks, progress), deadline]);
   clearTimeout(timer);
 
   if (outcome === 'timeout') {
     // 동기적으로 중단 선언 → 이후 최종 클릭은 PublishCancelled로 막힌다.
     progress.cancelled = true;
-    console.error(`[시간초과] ${Math.round(deps.deadlineMs / 1000)}초 초과`);
-    return progress.publishClicked ? unknown('timeout') : notPosted('timeout');
+    console.error(limitReason === 'late_schedule' ? '[예약] 게시 중 마감 도달 — 중단' : `[시간초과] ${Math.round(deps.deadlineMs / 1000)}초 초과`);
+    return progress.publishClicked ? unknown(limitReason) : notPosted(limitReason);
   }
 
   if (!outcome.success) {
-    if (outcome.cause instanceof VerifyRejected && outcome.cause.code === 'late_schedule') {
-      console.error('[예약] 발행 직전 마감 지남 — 게시하지 않음');
-      return notPosted('late_schedule');
-    }
     if (outcome.cause instanceof VerifyRejected) {
       console.error(`[verify] 게시 직전 거절(${outcome.cause.code}) — 게시하지 않음`);
       return notPosted('not_publishable');

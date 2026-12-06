@@ -1,5 +1,5 @@
 /* eslint-disable @typescript-eslint/no-require-imports -- Node CommonJS test harness. */
-/* global require, __dirname */
+/* global require, __dirname, setTimeout */
 // 12-06: 러너가 잠들어 있으면 예약 작업이 깨어나는 즉시(새벽·다음 날) 게시했다. 예약 실행은 cron 시각부터 3시간 안에서만 게시한다.
 require('../../../lib/visibility/__tests__/register.cjs');
 const { test } = require('node:test');
@@ -39,24 +39,41 @@ test('fetchRunCreatedAt: 러너 값으로 이 실행만 조회, 실패·형식 �
   assert.equal(await fetchRunCreatedAt(env, async () => ({ ok: true, json: async () => ({ created_at: 5 }) })), null);
 });
 
-test('발행 버튼 직전에 마감이 지났으면 게시하지 않는다(시작 때 통과해도, codex 12차 HIGH)', async () => {
-  const calls = [];
-  const api = { verify: async () => { calls.push('verify'); return { ok: true }; }, fail: async (_i, o, r) => { calls.push(['fail', o, r]); },
-    complete: async () => { calls.push('complete'); } };
-  let deadline = new Date(Date.now() + 60_000);
-  let clicked = false;
-  // publish.ts publishOne 과 같은 계약: 확인 단계 예외는 잡아서 { success:false, cause } 로 돌려준다
-  const publish = async (_item, hooks, progress) => {
-    deadline = new Date(Date.now() - 1);
-    try { await hooks.beforePublish(); } catch (cause) { return { success: false, error: 'x', cause, publishClicked: progress.publishClicked }; }
-    clicked = true; return { success: true, url: 'u' };
-  };
+test('예약 마감은 시간 상한 하나로 합쳐진다: verify·다이얼로그 대기 중 마감이 지나면 최종 클릭이 막힌다(codex 12·13차 HIGH)', async () => {
+  const mk = () => { const calls = []; return { calls, api: { verify: async () => { calls.push('verify'); return { ok: true }; },
+    fail: async (_i, o, r) => { calls.push(['fail', o, r]); }, complete: async () => { calls.push('complete'); } } }; };
   const item = { id: 'c1', claim: { token: 't' } };
-  const run = createClaimRun(item, { api, dryRun: false, deadlineMs: 5000, retryDelayMs: 1, publish, notAfter: () => deadline });
-  const result = await run.run();
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  // publish.ts clickPublish 와 같은 구조: beforePublish(verify) → 첫 클릭 → 대기 → [동기] cancelled 확인 → 최종 클릭
+  const fakePublish = state => async (_item, hooks, progress) => {
+    try { await hooks.beforePublish(); } catch (cause) { return { success: false, error: 'x', cause, publishClicked: false }; }
+    await sleep(40); // verify 응답 지연 + 다이얼로그 2초 대기 역할
+    if (progress.cancelled) return { success: false, error: 'cancelled', cause: null, publishClicked: false };
+    progress.publishClicked = true; state.finalClicks++;
+    return { success: true, url: 'u' };
+  };
+  // 1) 시작 때는 마감 전(20ms 남음) — 대기 중 마감 → 최종 클릭 없음, not_posted:late_schedule
+  let a = mk(), state = { finalClicks: 0 };
+  let result = await createClaimRun(item, { api: a.api, dryRun: false, deadlineMs: 5000, retryDelayMs: 1, publish: fakePublish(state),
+    notAfter: () => new Date(Date.now() + 20) }).run();
   assert.deepEqual(result, { status: 'not_posted', reason: 'late_schedule' });
-  assert.equal(clicked, false);
-  assert.deepEqual(calls.at(-1), ['fail', 'not_posted', 'late_schedule']);
+  await sleep(60);
+  assert.equal(state.finalClicks, 0, '마감 뒤 늦게 도착한 최종 클릭도 막힌다');
+  assert.ok(!a.calls.includes('complete'));
+  // 2) 이미 마감이 지났으면 게시 단계에 들어가지 않는다
+  a = mk(); state = { finalClicks: 0 };
+  result = await createClaimRun(item, { api: a.api, dryRun: false, deadlineMs: 5000, retryDelayMs: 1, publish: fakePublish(state),
+    notAfter: () => new Date(Date.now() - 1) }).run();
+  assert.deepEqual(result, { status: 'not_posted', reason: 'late_schedule' });
+  // 3) 마감이 넉넉하면 정상 게시, 상한 사유는 기존 timeout 그대로
+  a = mk(); state = { finalClicks: 0 };
+  result = await createClaimRun(item, { api: a.api, dryRun: false, deadlineMs: 5000, retryDelayMs: 1, publish: fakePublish(state),
+    notAfter: () => new Date(Date.now() + 3_600_000) }).run();
+  assert.deepEqual(result, { status: 'published', url: 'u' });
+  a = mk(); state = { finalClicks: 0 };
+  result = await createClaimRun(item, { api: a.api, dryRun: false, deadlineMs: 20, retryDelayMs: 1, publish: fakePublish(state),
+    notAfter: () => new Date(Date.now() + 3_600_000) }).run();
+  assert.deepEqual(result, { status: 'not_posted', reason: 'timeout' }, '마감보다 글 상한이 먼저면 timeout');
 });
 
 test('워크플로는 이벤트·토큰·dry-run 입력을 env 로만 넘기고 main.ts 가 claim 전에 판정한다', () => {
