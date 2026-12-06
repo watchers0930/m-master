@@ -2,6 +2,9 @@ import type { Prisma } from "@prisma/client";
 import { PLAN_LIMITS, type PlanKey } from "@/lib/billing/limits";
 import type { Metric } from "./adapters/types";
 import { utcTimestamp } from "@/lib/sql-time";
+import { reclaimKeywordRoom } from "./keyword-reclaim";
+const volumeOf = (m: Pick<Metric, "keyword" | "engine">) =>
+  "searchVolume" in m ? (m as Metric).searchVolume : null;
 export const normalizedKeyword = (v: string) =>
   v.normalize("NFKC").trim().toLowerCase();
 export function isOpportunity(row: {
@@ -55,8 +58,13 @@ export async function writeKeywords(
     existing.map((k) => [`${k.engine}:${k.normalizedKeyword}`, k.id]),
   );
   let room = Math.max(0, PLAN_LIMITS[plan].seoKeywordsPerDomain - count);
+  // 6-8: 한도가 모자라면 다시 얻을 수 있는 발견 관측치만 정리해 자리를 만들고, 검색량 높은 후보부터 넣는다.
+  const fresh = [...candidates].filter(([key]) => !ids.has(key))
+    .sort(([, a], [, b]) => (volumeOf(b) ?? -1) - (volumeOf(a) ?? -1));
+  if (fresh.length > room)
+    room += await reclaimKeywordRoom(tx, { domainId, need: fresh.length - room, keepAuditId: auditId, keepIds: [...ids.values()] });
   const data: Prisma.SeoKeywordCreateManyInput[] = [];
-  for (const [key, m] of candidates) {
+  for (const [key, m] of fresh) {
     if (ids.has(key) || room <= 0) continue;
     data.push({
       domainId,

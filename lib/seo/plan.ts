@@ -1,4 +1,5 @@
 import { isFreeOperation, isMetricOperation, metricUnits } from "./adapters/metric-contract";
+import { reclaimKeywordRoom } from "./keyword-reclaim";
 import { PLAN_LIMITS, type PlanKey } from "@/lib/billing/limits";
 import type { Prisma } from "@prisma/client";
 import { notFound, VisibilityError } from "@/lib/visibility/http";
@@ -139,6 +140,13 @@ export async function rankPlans(
         `${t.frozenInput.engine}:${normalizedKeyword(t.frozenInput.keyword!)}`,
       ),
   );
+  // 6-8: 한도가 모자라면 발견 관측치를 정리해 자리를 만든다(고른 키워드·이미 있는 행은 지키기).
+  if (missing.length > room)
+    room += await reclaimKeywordRoom(tx, {
+      domainId: config.domainId,
+      need: missing.length - room,
+      keepIds: [...selected.map((k) => k.id), ...existing.map((k) => k.id)],
+    });
   if (!automatic && missing.length > room)
     throw new VisibilityError(
       "rate_limited",
