@@ -185,3 +185,11 @@ test('표 빈 칸 보존, 강조로 감싼 줄 머리 번호도 키 입력 없�
   await typeWithFormatting(page, '본문 **2. 가운데** 번호');
   assert.ok(!ev.some(e => e[0] === 'insert'), '줄 머리가 아니면 그대로 입력');
 });
+
+test('게시 때 승인·검사 밖 고정 문구를 붙이지 않는다(블로그·카페, 12-06 대장 결정)', () => {
+  const read = p => fs.readFileSync(path.resolve(__dirname, p), 'utf8');
+  for (const [file, banned] of [['../publish.ts', /insertVestraFooter|insertDivider/], ['../editor.ts', /VESTRA \||vestra-plum|insertVestraFooter/],
+    ['../../../lib/publish/naver-cafe.ts', /CAFE_FOOTER/], ['../../../lib/publish/naver-cafe-content.ts', /CAFE_FOOTER|VESTRA \|/]])
+    assert.ok(!banned.test(read(file)), file);
+  assert.match(read('../../../lib/publish/naver-cafe.ts'), /const htmlBody = buildNaverCafeContent\(opts\.content, \[\]\);/);
+});

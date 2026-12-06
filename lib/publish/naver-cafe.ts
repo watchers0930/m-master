@@ -1,5 +1,5 @@
 import { ChannelRejection, loadCredentials } from './errors';
-import { CAFE_FOOTER, generateDynamicTags, buildNaverCafeContent } from './naver-cafe-content';
+import { generateDynamicTags, buildNaverCafeContent } from './naver-cafe-content';
 export { buildNaverCafeContent } from './naver-cafe-content';
 // lib/publish/naver-cafe.ts — 네이버 카페 API 발행
 //
@@ -238,7 +238,8 @@ export async function publishNaverCafePost(opts: {
   console.log(`[naver-cafe] 이미지 URL ${imgUrls.length}개 (원본 ${(opts.imageUrls ?? []).length}개)`);
 
   // 본문 HTML 생성 (인라인 <img>는 네이버 API가 거부 — multipart 첨부만 허용)
-  const htmlBody = buildNaverCafeContent(opts.content, []) + '\n' + CAFE_FOOTER;
+  // 고정 홍보 문구는 붙이지 않는다 — 나가는 글자는 모두 승인·사실 검사를 거친 본문뿐(12-06 대장 결정, 카페는 홍보 링크 금지 정책)
+  const htmlBody = buildNaverCafeContent(opts.content, []);
   const tags = generateDynamicTags(opts.subject, opts.keywords ?? [], opts.content);
   const fields = { subject: opts.subject, content: htmlBody, openyn: 'true', tagList: tags };
 

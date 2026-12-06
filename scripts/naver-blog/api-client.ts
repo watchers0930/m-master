@@ -37,7 +37,7 @@ export type FailOutcome = 'not_posted' | 'unknown';
 export type FailReason =
   | 'session_expired' | 'captcha_required' | 'two_factor_required' | 'login_failed' | 'credentials_missing'
   | 'not_publishable' | 'verify_failed' | 'editor_error' | 'publish_url_missing' | 'publish_error'
-  | 'timeout' | 'dry_run' | 'worker_crashed' | 'owner_mismatch' | 'late_schedule';
+  | 'timeout' | 'dry_run' | 'worker_crashed' | 'owner_mismatch' | 'late_schedule' | 'account_mismatch';
 
 export class WorkerApiError extends Error {
   constructor(readonly status: number, readonly code: string) {

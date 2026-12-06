@@ -13,6 +13,8 @@ import * as path from 'path';
 export const APP_URL = process.env.APP_URL ?? 'https://m-master.vercel.app';
 export const API_KEY = process.env.BLOG_PUBLISH_API_KEY ?? '';
 export const OWNER_ID = (process.env.BLOG_PUBLISH_OWNER_ID ?? '').trim();
+// 이 러너가 게시할 유일한 네이버 블로그 ID(저장소 변수). 로그인 계정 대조에 쓴다(account.ts). 대소문자 무시.
+export const BLOG_ID = (process.env.NAVER_BLOG_ID ?? '').trim().toLowerCase();
 export const DRY_RUN = process.argv.includes('--dry-run');
 // 스크린샷은 공개 저장소 artifact로 올리지 않는다(계정·미승인 원고 노출 방지). 러너 로컬에만 보관.
 export const SCREENSHOT_DIR = process.env.NAVER_SCREENSHOT_DIR || path.join(process.cwd(), 'screenshots');

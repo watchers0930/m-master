@@ -8,11 +8,12 @@
 import * as fs from 'fs';
 import { chromium, type Browser, type Page } from 'playwright';
 import {
-  APP_URL, API_KEY, OWNER_ID, DRY_RUN, STATE_PATH, BROWSER_ARGS, BROWSER_UA,
+  APP_URL, API_KEY, OWNER_ID, BLOG_ID, DRY_RUN, STATE_PATH, BROWSER_ARGS, BROWSER_UA,
   ACTION_TIMEOUT_MS, NAVIGATION_TIMEOUT_MS, ITEM_DEADLINE_MS,
 } from './config';
 import { createWorkerApi, WorkerApiError } from './api-client';
 import { ensureLoggedIn } from './login';
+import { readLoggedInBlogId } from './account';
 import { publishOne } from './publish';
 import { pruneScreenshots } from './screenshot';
 import { createWorkerRun, exitCodeOf, type WorkerSession } from './worker-run';
@@ -42,6 +43,7 @@ async function openSession(): Promise<WorkerSession<Page>> {
   return {
     page,
     login: () => ensureLoggedIn(page, context),
+    account: () => readLoggedInBlogId(page),
     save: async () => {
       await context.storageState({ path: STATE_PATH });
       if (fs.existsSync(STATE_PATH)) fs.chmodSync(STATE_PATH, 0o600);
@@ -51,7 +53,7 @@ async function openSession(): Promise<WorkerSession<Page>> {
 
 let publishNotAfter: Date | null = null;
 const worker = createWorkerRun<Page>({
-  api, ownerId: OWNER_ID, dryRun: DRY_RUN, deadlineMs: ITEM_DEADLINE_MS, openSession, publishOne,
+  api, ownerId: OWNER_ID, blogId: BLOG_ID, dryRun: DRY_RUN, deadlineMs: ITEM_DEADLINE_MS, openSession, publishOne,
   notAfter: () => publishNotAfter,
 });
 
@@ -69,6 +71,8 @@ async function main(): Promise<number> {
   if (!API_KEY) { console.error('BLOG_PUBLISH_API_KEY 없음. 종료.'); return 1; }
   // 작업자 1개 = 소유자 1명(네이버 계정 1개). 소유자 미지정이면 서버도 거절하지만 여기서 먼저 멈춘다.
   if (!OWNER_ID) { console.error('BLOG_PUBLISH_OWNER_ID 없음. 종료.'); return 1; }
+  // 계정 대조 기준이 없으면 어느 블로그에 쓰는지 확인할 수 없다 — 글을 가져가기 전에 멈춘다.
+  if (!BLOG_ID) { console.error('NAVER_BLOG_ID 없음. 종료.'); return 1; }
   // 늦게 깨어난 러너의 예약 실행은 글을 가져가기(claim) 전에 멈춘다 — 다음 예약 시각에 정상 발행된다.
   const trigger = process.env.PUBLISH_TRIGGER;
   const createdAt = trigger === 'schedule' ? await fetchRunCreatedAt(process.env) : null;

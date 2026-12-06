@@ -1,6 +1,6 @@
 // scripts/naver-blog/editor.ts — SE 에디터 팝업·제목·구분선·푸터·태그 (원본에서 이동, 동작 동일)
 import type { Page } from 'playwright';
-import { MOD_KEY, focusTextEnd } from './editor-format';
+import { focusTextEnd } from './editor-format';
 
 // ---------------------------------------------------------------------------
 // SE 에디터: 자동 저장 복구 팝업 처리
@@ -78,77 +78,6 @@ export async function fillTitle(page: Page, title: string): Promise<void> {
   await page.keyboard.type(title, { delay: 30 });
   await page.waitForTimeout(300);
   console.log(`[제목] "${title.substring(0, 40)}..." 입력 완료`);
-}
-
-// ---------------------------------------------------------------------------
-// SE 에디터: 구분선 삽입
-// ---------------------------------------------------------------------------
-async function insertDivider(page: Page): Promise<void> {
-  const fl = page.frameLocator('iframe[name="mainFrame"]');
-  try {
-    // SE 에디터 구분선 버튼 클릭
-    await fl.locator('button.se-toolbar-button-line, button[data-name="horizontalLine"]').click();
-    await page.waitForTimeout(500);
-    // 구분선 스타일 팝업에서 첫 번째(기본) 스타일 선택
-    const lineOption = fl.locator('.se-line-toolbar-button, .se-popup-button-line').first();
-    if (await lineOption.isVisible({ timeout: 1000 }).catch(() => false)) {
-      await lineOption.click();
-      await page.waitForTimeout(300);
-    }
-  } catch {
-    // 구분선 삽입 실패 시 텍스트로 대체
-    await page.keyboard.press('Enter');
-    await page.keyboard.type('━━━━━━━━━━━━━━━━━━━━━━━━━━━━', { delay: 2 });
-    await page.keyboard.press('Enter');
-  }
-  console.log('[구분선] 삽입 완료');
-}
-
-// ---------------------------------------------------------------------------
-// 베스트라 홍보 푸터 삽입 (구분선 + 역할 설명 + 도메인)
-// ---------------------------------------------------------------------------
-export async function insertVestraFooter(page: Page, topic: string): Promise<void> {
-  const fl = page.frameLocator('iframe[name="mainFrame"]');
-
-  // 본문 마지막 텍스트 영역에 커서 이동
-  await focusTextEnd(page);
-  await page.waitForTimeout(300);
-
-  // 빈 줄 + 구분선
-  await page.keyboard.press('Enter');
-  await page.keyboard.press('Enter');
-  await insertDivider(page);
-
-  // 구분선 아래 텍스트 영역 클릭
-  await focusTextEnd(page);
-  await page.waitForTimeout(300);
-
-  // 베스트라 소개 문구
-  await page.keyboard.press('Enter');
-  await page.keyboard.press(`${MOD_KEY}+b`);
-  await page.keyboard.type('VESTRA | AI 부동산 권리분석·시세분석 서비스', { delay: 10 });
-  await page.keyboard.press(`${MOD_KEY}+b`);
-  await page.keyboard.press('Enter');
-  await page.keyboard.press('Enter');
-
-  await page.keyboard.type(
-    '등기부등본 변동 감시부터 계약서 위험 조항 분석까지, AI가 알아서 챙겨드립니다.',
-    { delay: 5 },
-  );
-  await page.keyboard.press('Enter');
-  await page.keyboard.press('Enter');
-
-  await page.keyboard.type(
-    '근저당·가압류·소유권 변경 — 모르는 사이 생기는 등기 변동을 감시해 알려드립니다.',
-    { delay: 5 },
-  );
-  await page.keyboard.press('Enter');
-  await page.keyboard.press('Enter');
-
-  await page.keyboard.type('https://vestra.ai.kr', { delay: 5 });
-
-  await page.waitForTimeout(300);
-  console.log('[베스트라] 홍보 푸터 삽입 완료');
 }
 
 // ---------------------------------------------------------------------------

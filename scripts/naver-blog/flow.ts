@@ -11,6 +11,7 @@
 import { WorkerApiError, withRetry, type WorkerApi, type PendingItem, type FailOutcome, type FailReason } from './api-client';
 import type { PublishHooks, PublishOutcome, PublishProgress } from './publish';
 import { PublishCancelled } from './publish';
+import { AccountMismatch } from './account';
 
 export class VerifyRejected extends Error {
   constructor(readonly code: string) { super(`verify 거절: ${code}`); this.name = 'VerifyRejected'; }
@@ -128,6 +129,8 @@ async function executeClaim(item: PendingItem, deps: FlowDeps, progress: Publish
       console.error(`[verify] 게시 직전 거절(${outcome.cause.code}) — 게시하지 않음`);
       return notPosted('not_publishable');
     }
+    // 다른 블로그에 게시됐다 — 완료로 기록하지 않고 사람이 대조하게 한다(account.ts)
+    if (outcome.cause instanceof AccountMismatch) return unknown('account_mismatch');
     if (outcome.publishClicked) return unknown(outcome.cause ? 'publish_error' : 'publish_url_missing');
     return notPosted('editor_error');
   }

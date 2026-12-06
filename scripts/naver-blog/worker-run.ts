@@ -11,10 +11,13 @@ import type { WorkerApi, PendingItem } from './api-client';
 import type { LoginResult } from './login';
 import type { PublishHooks, PublishOutcome, PublishProgress } from './publish';
 import { createClaimRun, reportFail, type ClaimRun, type ItemResult } from './flow';
+import { AccountMismatch, blogIdFromUrl } from './account';
 
 export interface WorkerSession<P> {
   page: P;
   login: () => Promise<LoginResult>;
+  /** 로그인된 계정의 블로그 ID(읽지 못하면 null) — account.ts readLoggedInBlogId */
+  account: () => Promise<string | null>;
   /** 세션 갱신 저장(쿠키 값은 로그에 남기지 않는다). 실패해도 결과를 바꾸지 않는다. */
   save: () => Promise<void>;
 }
@@ -23,6 +26,8 @@ export interface WorkerRunDeps<P> {
   api: WorkerApi;
   /** 이 배포가 게시할 수 있는 유일한 소유자(env BLOG_PUBLISH_OWNER_ID) */
   ownerId: string;
+  /** 이 배포가 게시할 유일한 네이버 블로그 ID(저장소 변수 NAVER_BLOG_ID) */
+  blogId: string;
   dryRun: boolean;
   deadlineMs: number;
   retryDelayMs?: number;
@@ -35,6 +40,7 @@ export interface WorkerRunDeps<P> {
 export type WorkerRunResult =
   | { status: 'idle'; reason: string | null }
   | { status: 'owner_mismatch' }
+  | { status: 'account_mismatch' }
   | { status: 'login_failed'; reason: string }
   | ItemResult;
 
@@ -67,7 +73,13 @@ export function createWorkerRun<P>(deps: WorkerRunDeps<P>) {
     const claim = createClaimRun(item, {
       api: deps.api, dryRun: deps.dryRun, deadlineMs: deps.deadlineMs, retryDelayMs: deps.retryDelayMs, notAfter: deps.notAfter,
       // flow가 넘겨주는 progress를 그대로 게시 함수에 전달한다(별도 객체 금지).
-      publish: (target, hooks, progress) => deps.publishOne(session!.page, target, hooks, progress),
+      publish: async (target, hooks, progress) => {
+        const outcome = await deps.publishOne(session!.page, target, hooks, progress);
+        // 게시 후 결과 주소의 블로그가 설정과 다르면 완료로 기록하지 않는다(dry-run 은 주소가 없다)
+        if (outcome.success && !deps.dryRun && blogIdFromUrl(outcome.url) !== deps.blogId)
+          return { success: false, error: 'account_mismatch', cause: new AccountMismatch(), publishClicked: true };
+        return outcome;
+      },
     });
     active = claim;
     console.log(`claim 1건 확보: ${item.id} (만료 ${item.claim.expiresAt})`);
@@ -79,6 +91,15 @@ export function createWorkerRun<P>(deps: WorkerRunDeps<P>) {
       active = null;
       await reportFail(deps.api, item, 'not_posted', login.reason, delay);
       return { status: 'login_failed', reason: login.reason };
+    }
+
+    // 게시 전 계정 대조 — 세션이 다른 계정이면 글쓰기에 들어가지 않는다(읽지 못해도 게시하지 않음)
+    const account = await session.account().catch(() => null);
+    if (account !== deps.blogId) {
+      console.error(`[계정] 로그인한 블로그가 설정과 다름(${account ? '다른 계정' : '확인 불가'}) — 게시하지 않음`);
+      active = null;
+      await reportFail(deps.api, item, 'not_posted', 'account_mismatch', delay);
+      return { status: 'account_mismatch' };
     }
 
     console.log(`\n--- ${item.topic} ---`);
@@ -96,6 +117,7 @@ export function exitCodeOf(result: WorkerRunResult): number {
   switch (result.status) {
     case 'idle': console.log(`발행할 블로그 콘텐츠 없음 (reason: ${result.reason ?? 'none'}). 종료.`); return 0;
     case 'owner_mismatch': return 1;
+    case 'account_mismatch': return 1;
     case 'login_failed': return 1;
     case 'published': console.log(`\n=== 완료: 1건 발행 성공 ${result.url} ===`); return 0;
     case 'dry_run': console.log('\n=== dry-run 완료 (claim 반납) ==='); return 0;

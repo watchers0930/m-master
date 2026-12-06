@@ -30,6 +30,8 @@ env:
   # 이 러너의 네이버 계정 1개가 게시할 유일한 소유자 ID(저장소 변수). 서버 env BLOG_PUBLISH_OWNER_IDS에 포함돼야 한다.
   # 작업자 1개 배포 = 소유자 1명: 서버는 이 소유자의 콘텐츠만 돌려주고, 작업자도 다른 소유자 claim은 게시하지 않는다.
   BLOG_PUBLISH_OWNER_ID: ${{ vars.BLOG_PUBLISH_OWNER_ID }}
+  # 이 러너가 게시할 유일한 네이버 블로그 ID(저장소 변수). 로그인 계정·게시 결과 주소와 대조한다(scripts/naver-blog/account.ts).
+  NAVER_BLOG_ID: ${{ vars.NAVER_BLOG_ID }}
   APP_URL: https://m-master.vercel.app
 
 jobs:
