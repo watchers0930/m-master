@@ -66,7 +66,7 @@ export async function assertEditorEmpty(page: Page): Promise<void> {
   const frame = page.frame('mainFrame');
   const snap = frame ? await frame.evaluate<EditorSnapshot>(EDITOR_SNAPSHOT_SCRIPT).catch(() => null) : null;
   if (!snap || !isEmptyEditor(snap))
-    throw new Error(`[에디터] 빈 새 글이 아님(제목 ${snap?.title ? '있음' : snap ? '없음' : '확인 불가'}, 구성요소 ${snap?.components ?? '?'}) — 게시하지 않음`);
+    throw new Error(`[에디터] 빈 새 글이 아님(제목 ${snap?.title ? '있음' : snap ? '없음' : '확인 불가'}, 구성요소 ${snap?.kinds.join(',') ?? '?'}) — 게시하지 않음`);
 }
 
 // ---------------------------------------------------------------------------
@@ -75,6 +75,7 @@ export async function assertEditorEmpty(page: Page): Promise<void> {
 export async function fillTitle(page: Page, title: string): Promise<void> {
   const fl = page.frameLocator('iframe[name="mainFrame"]');
   await dismissDraftRecoveryPopup(page);
+  await assertEditorEmpty(page); // 팝업을 닫은 직후·입력 직전에 한 번 더(사이에 다른 처리 없음)
   await fl.locator('.se-section-documentTitle').click();
   await page.waitForTimeout(500);
   await page.keyboard.type(title, { delay: 30 });

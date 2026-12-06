@@ -102,7 +102,13 @@ export async function resumeBatch(input: { limit: number; passes: number }) {
   for (const audit of audits) {
     if (Date.now() + PASS_BUDGET_MS >= deadline) break;
     const ownerId = audit.domain.ownerId;
-    await prisma.seoAudit.update({ where: { id: audit.id }, data: { resumeAttemptedAt: new Date() } });
+    // 회전 시각은 실제 처리 직전에만 남긴다(마감 때문에 못 한 감사가 뒤로 밀리지 않게) — 기록 실패(그새 삭제된 감사 등)도
+    // 처리 오류와 같이 이 감사 안에서 격리한다(codex 3차 MED·LOW).
+    let marked = false;
+    const run = async () => {
+      if (!marked) { marked = true; await prisma.seoAudit.update({ where: { id: audit.id }, data: { resumeAttemptedAt: new Date() } }); }
+      await processAudit(ownerId, audit.id, { collectOnly: true });
+    };
     let passes = 0;
     let error = false;
     const before = await settledCount(audit.id);
@@ -111,7 +117,7 @@ export async function resumeBatch(input: { limit: number; passes: number }) {
     // 활성 태스크가 없으면 수거할 게 없고 상태만 pending → 한 번 돌려 synthesize로 마감.
     if ((await activeCount(audit.id)) === 0) {
       try {
-        await processAudit(ownerId, audit.id, { collectOnly: true });
+        await run();
         passes = 1;
       } catch {
         error = true;
@@ -124,13 +130,13 @@ export async function resumeBatch(input: { limit: number; passes: number }) {
       if ((await collectableCount(audit.id)) === 0) {
         // Expire stale reservations or advance waiting state without never-submitted POSTs.
         if (passes === 0) {
-          try { await processAudit(ownerId, audit.id, { collectOnly: true }); passes++; }
+          try { await run(); passes++; }
           catch { error = true; }
         }
         break;
       }
       try {
-        await processAudit(ownerId, audit.id, { collectOnly: true });
+        await run();
       } catch {
         // 한 감사의 실패가 배치 전체를 막지 않도록 격리한다.
         error = true;

@@ -20,12 +20,16 @@ test('취소 버튼은 실측 클래스로 특정한다', () => {
   assert.equal(CANCEL_BUTTON, 'button.se-popup-button-cancel');
 });
 
-test('빈 새 글 판정 — 12-06 실측 스냅샷', () => {
-  assert.equal(isEmptyEditor({ title: '', body: '', components: 2 }), true, '새 글(자리표시자 제외)');
-  assert.equal(isEmptyEditor({ title: '점검용임시제목', body: '점검용임시본문', components: 2 }), false, '이어쓰기 후');
-  assert.equal(isEmptyEditor({ title: '', body: '|남은본문', components: 2 }), false, '본문만 남음');
-  assert.equal(isEmptyEditor({ title: '', body: '', components: 3 }), false, '사진 등 구성요소가 남음');
-  assert.equal(isEmptyEditor({ title: null, body: '', components: 0 }), false, '제목 영역을 못 읽음 = 확인 불가');
+test('빈 새 글 판정 — 12-06 실측 스냅샷(구성요소 허용 목록)', () => {
+  const NEW = ['documentTitle', 'text'];
+  assert.equal(isEmptyEditor({ title: '', body: '', kinds: NEW }), true, '새 글(실측)');
+  assert.equal(isEmptyEditor({ title: '점검용임시제목', body: '점검용임시본문', kinds: NEW }), false, '이어쓰기 후(실측)');
+  assert.equal(isEmptyEditor({ title: '', body: '|남은본문', kinds: NEW }), false, '본문만 남음');
+  assert.equal(isEmptyEditor({ title: '', body: '', kinds: ['documentTitle', 'image'] }), false, '사진만 남은 이어쓰기(codex 3차 HIGH)');
+  assert.equal(isEmptyEditor({ title: '', body: '', kinds: ['documentTitle', 'text', 'oglink'] }), false, '링크 카드 남음');
+  assert.equal(isEmptyEditor({ title: '', body: '', kinds: ['documentTitle', 'text', 'text'] }), false, '빈 글 상자라도 여러 개면 이전 내용 흔적');
+  assert.equal(isEmptyEditor({ title: null, body: '', kinds: [] }), false, '제목 영역을 못 읽음 = 확인 불가');
+  assert.equal(isEmptyEditor({ title: '', body: '', kinds: ['?', 'text'] }), false, '종류를 모르면 비어 있다고 보지 않음');
 });
 
 test('게시 흐름: 팝업 처리 → 빈 에디터 확인 → 제목 입력 순서(배선 회귀)', () => {
@@ -33,6 +37,10 @@ test('게시 흐름: 팝업 처리 → 빈 에디터 확인 → 제목 입력 �
   const a = src.indexOf('await dismissDraftRecoveryPopup(page);'), b = src.indexOf('await assertEditorEmpty(page);'), c = src.indexOf('await fillTitle(page');
   assert.ok(a > 0 && a < b && b < c, `${a} ${b} ${c}`);
   const editor = fs.readFileSync(path.join(__dirname, '../editor.ts'), 'utf8');
+  // fillTitle 도 팝업을 닫은 직후·제목 클릭 전에 다시 확인한다(사이 틈 없음)
+  const ft = editor.slice(editor.indexOf('export async function fillTitle'));
+  const d = ft.indexOf('await dismissDraftRecoveryPopup(page);'), e = ft.indexOf('await assertEditorEmpty(page);'), f = ft.indexOf(".se-section-documentTitle').click()");
+  assert.ok(d > 0 && d < e && e < f, `${d} ${e} ${f}`);
   const fn = editor.slice(editor.indexOf('export async function dismissDraftRecoveryPopup'), editor.indexOf('export async function assertEditorEmpty'))
     .replace(/\/\/.*$/gm, '');
   assert.match(fn, /CANCEL_BUTTON/);

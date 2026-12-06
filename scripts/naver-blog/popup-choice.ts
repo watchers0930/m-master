@@ -13,10 +13,15 @@ export function buttonTextPattern(word: (typeof SAFE_BUTTON_WORDS)[number]): Reg
   return new RegExp(word === '새글' ? `^\\s*${core}\\s*(쓰\\s*기|작\\s*성)?\\s*$` : `^\\s*${core}\\s*$`);
 }
 
-/** 빈 새 글 판정(12-06 실측: 새 글 = 제목 '' · 본문 '' · 구성요소 2개(제목+글)). 자리표시자·폭 없는 공백은 빼고 본다. */
-export interface EditorSnapshot { title: string | null; body: string; components: number }
+/**
+ * 빈 새 글 판정 — 허용 목록(12-06 실측: 새 글 = 구성요소 [제목, 글] · 제목 '' · 본문 '').
+ * 사진·링크 카드·표 같은 다른 구성요소가 하나라도 있으면 비어 있지 않다(글자만 보면 사진만 남은 이어쓰기를 통과시킨다 — codex 3차 HIGH).
+ * 자리표시자·폭 없는 공백은 빼고 본다. 마크업이 바뀌어 판정이 '비어 있지 않음'으로 기울면 게시하지 않는 쪽(안전)으로 멈춘다.
+ */
+export interface EditorSnapshot { title: string | null; body: string; kinds: string[] }
 export function isEmptyEditor(s: EditorSnapshot): boolean {
-  return s.title === '' && s.body.replace(/\|/g, '') === '' && s.components <= 2;
+  const allowed = s.kinds.length >= 1 && s.kinds.length <= 2 && s.kinds[0] === 'documentTitle' && s.kinds.slice(1).every((k) => k === 'text');
+  return allowed && s.title === '' && s.body.replace(/\|/g, '') === '';
 }
 
 /** 에디터 프레임에서 그대로 평가하는 스크립트(문자열 — 번들러가 함수에 이름 도우미를 끼워 넣지 않게). */
@@ -25,6 +30,6 @@ export const EDITOR_SNAPSHOT_SCRIPT = `(() => {
   return {
     title: strip(document.querySelector('.se-section-documentTitle')),
     body: Array.from(document.querySelectorAll('.se-component:not(.se-documentTitle) .se-text-paragraph')).map(strip).join('|'),
-    components: document.querySelectorAll('.se-component').length,
+    kinds: Array.from(document.querySelectorAll('.se-component')).map((e) => (Array.from(e.classList).find((c) => c.startsWith('se-') && c !== 'se-component' && !/^se-(l-|is-|section)/.test(c)) || '?').replace(/^se-/, '')),
   };
 })()`;

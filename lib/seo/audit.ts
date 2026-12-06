@@ -119,12 +119,13 @@ export async function runAudit(
         429,
       );
     // 6-8: 플랜 하향 등으로 이미 한도를 넘었으면, 거절하기 전에 다시 얻을 수 있는 발견 관측치부터 정리한다(codex MED).
+    //      이번 요청에서 고른 키워드(keywordIds)는 지우지 않는다 — 지우면 바로 뒤 순위 계획이 404 로 실패했다(codex 3차 MED).
     const over =
       (await tx.seoKeyword.count({ where: { domainId: domain.id } })) -
       PLAN_LIMITS[plan].seoKeywordsPerDomain;
     if (
       over > 0 &&
-      (await reclaimKeywordRoom(tx, { domainId: domain.id, need: over })) < over
+      (await reclaimKeywordRoom(tx, { domainId: domain.id, need: over, keepIds: input.keywordIds ?? [] })) < over
     )
       throw new VisibilityError(
         "rate_limited",
