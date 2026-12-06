@@ -27,6 +27,8 @@ export interface FlowDeps {
   deadlineMs: number;
   publish: (item: PendingItem, hooks: PublishHooks, progress: PublishProgress) => Promise<PublishOutcome>;
   retryDelayMs?: number;
+  /** 예약 실행 마감(schedule-window.ts). 발행 버튼 직전에 지났으면 게시하지 않는다. 수동 실행은 null. */
+  notAfter?: () => Date | null;
 }
 
 /** 서버 보고는 최선 노력. 보고 실패가 원래 결과를 덮어쓰지 않는다(lease 만료 시 서버가 unknown 처리). */
@@ -86,6 +88,8 @@ async function executeClaim(item: PendingItem, deps: FlowDeps, progress: Publish
   const hooks: PublishHooks = {
     beforePublish: async () => {
       if (progress.cancelled) throw new VerifyRejected('cancelled');
+      const notAfter = deps.notAfter?.();
+      if (notAfter && Date.now() >= notAfter.getTime()) throw new VerifyRejected('late_schedule');
       await verifyOrThrow(deps.api, item, delay);
       console.log('[verify] 게시 직전 확인 통과');
     },
@@ -103,6 +107,10 @@ async function executeClaim(item: PendingItem, deps: FlowDeps, progress: Publish
   }
 
   if (!outcome.success) {
+    if (outcome.cause instanceof VerifyRejected && outcome.cause.code === 'late_schedule') {
+      console.error('[예약] 발행 직전 마감 지남 — 게시하지 않음');
+      return notPosted('late_schedule');
+    }
     if (outcome.cause instanceof VerifyRejected) {
       console.error(`[verify] 게시 직전 거절(${outcome.cause.code}) — 게시하지 않음`);
       return notPosted('not_publishable');

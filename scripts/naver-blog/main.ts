@@ -16,7 +16,7 @@ import { ensureLoggedIn } from './login';
 import { publishOne } from './publish';
 import { pruneScreenshots } from './screenshot';
 import { createWorkerRun, exitCodeOf, type WorkerSession } from './worker-run';
-import { scheduleWindow } from './schedule-window';
+import { scheduleWindow, fetchRunCreatedAt } from './schedule-window';
 
 const api = createWorkerApi({ appUrl: APP_URL, apiKey: API_KEY, ownerId: OWNER_ID });
 let browser: Browser | null = null;
@@ -49,8 +49,10 @@ async function openSession(): Promise<WorkerSession<Page>> {
   };
 }
 
+let publishNotAfter: Date | null = null;
 const worker = createWorkerRun<Page>({
   api, ownerId: OWNER_ID, dryRun: DRY_RUN, deadlineMs: ITEM_DEADLINE_MS, openSession, publishOne,
+  notAfter: () => publishNotAfter,
 });
 
 for (const signal of ['SIGTERM', 'SIGINT'] as const) {
@@ -68,8 +70,11 @@ async function main(): Promise<number> {
   // 작업자 1개 = 소유자 1명(네이버 계정 1개). 소유자 미지정이면 서버도 거절하지만 여기서 먼저 멈춘다.
   if (!OWNER_ID) { console.error('BLOG_PUBLISH_OWNER_ID 없음. 종료.'); return 1; }
   // 늦게 깨어난 러너의 예약 실행은 글을 가져가기(claim) 전에 멈춘다 — 다음 예약 시각에 정상 발행된다.
-  const window = scheduleWindow(process.env.PUBLISH_TRIGGER, process.env.PUBLISH_SCHEDULE, new Date());
+  const trigger = process.env.PUBLISH_TRIGGER;
+  const createdAt = trigger === 'schedule' ? await fetchRunCreatedAt(process.env) : null;
+  const window = scheduleWindow(trigger, createdAt, new Date());
   if (!window.ok) { console.warn(`[예약] 허용 시간대 밖(${window.reason}) — 게시하지 않고 종료`); return 0; }
+  publishNotAfter = window.notAfter;
   pruneScreenshots();
   return exitCodeOf(await worker.run());
 }

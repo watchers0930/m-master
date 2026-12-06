@@ -26,6 +26,8 @@ export interface WorkerRunDeps<P> {
   dryRun: boolean;
   deadlineMs: number;
   retryDelayMs?: number;
+  /** 예약 실행 마감(main.ts 가 실행 시작 때 정한다) */
+  notAfter?: () => Date | null;
   openSession: () => Promise<WorkerSession<P>>;
   publishOne: (page: P, item: PendingItem, hooks: PublishHooks, progress: PublishProgress) => Promise<PublishOutcome>;
 }
@@ -63,7 +65,7 @@ export function createWorkerRun<P>(deps: WorkerRunDeps<P>) {
 
     let session: WorkerSession<P> | null = null;
     const claim = createClaimRun(item, {
-      api: deps.api, dryRun: deps.dryRun, deadlineMs: deps.deadlineMs, retryDelayMs: deps.retryDelayMs,
+      api: deps.api, dryRun: deps.dryRun, deadlineMs: deps.deadlineMs, retryDelayMs: deps.retryDelayMs, notAfter: deps.notAfter,
       // flow가 넘겨주는 progress를 그대로 게시 함수에 전달한다(별도 객체 금지).
       publish: (target, hooks, progress) => deps.publishOne(session!.page, target, hooks, progress),
     });

@@ -15,6 +15,7 @@ on:
 
 permissions:
   contents: read
+  actions: read # 예약 실행의 생성 시각 조회(scripts/naver-blog/schedule-window.ts)
 
 concurrency:
   group: publish-naver-blog
@@ -62,11 +63,11 @@ jobs:
         timeout-minutes: 15
         # 스크린샷은 공개 저장소 artifact로 올리지 않고 러너 로컬에만 7일 보관한다
         # (네이버 계정·미승인 원고 노출 방지). 쿠키 파일 artifact 업로드도 제거했다.
-        # 예약 실행은 cron 이 가리킨 시각부터 3시간 안에서만 게시한다(늦게 깨어난 러너 — scripts/naver-blog/schedule-window.ts).
+        # 예약 실행은 그 실행이 만들어진 시각부터 3시간 안에서만 게시한다(늦게 깨어난 러너 — scripts/naver-blog/schedule-window.ts).
         # 입력값은 env 로만 넘긴다(run: 에 표현식을 직접 넣지 않는다).
         env:
           PUBLISH_TRIGGER: ${{ github.event_name }}
-          PUBLISH_SCHEDULE: ${{ github.event.schedule }}
+          GITHUB_TOKEN: ${{ github.token }}
           DRY_RUN_INPUT: ${{ inputs.dry_run }}
         run: |
           ARGS=()

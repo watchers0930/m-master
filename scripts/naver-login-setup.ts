@@ -89,7 +89,7 @@ async function main(): Promise<void> {
     // 로그인 쿠키가 '브라우저 종료 시 삭제' 종류면 작업자가 새 브라우저를 열 때 이미 만료돼 있다.
     const auth = (await context.cookies()).find(c => c.name === 'NID_AUT');
     if (!auth || auth.expires <= 0) {
-      console.warn('\n⚠️ 로그인 상태 유지가 꺼진 세션입니다 — 자동 발행 때 만료됩니다. \'로그인 상태 유지\'를 켜고 다시 실행해 주세요.');
+      console.warn('\n⚠️ 로그인 상태 유지가 꺼진 세션입니다 — 네이버 쪽에서 일찍 만료될 수 있습니다(12-06 저장 세션이 이 상태로 만료됨). \'로그인 상태 유지\'를 켜고 다시 실행하는 것을 권장합니다.');
     } else {
       console.log(`   로그인 유지 만료: ${new Date(auth.expires * 1000).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' })}`);
     }
