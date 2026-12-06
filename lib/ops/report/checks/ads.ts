@@ -86,8 +86,9 @@ export async function checkAds({ now }: CheckContext, db: Pick<Prisma.Transactio
     // 4.5단계 전환 추적: 설치 확인 상태 + 노출 중인데 최근 7일 전환 0이면 주의(추적이 깨졌거나 전환이 없는 것 — 둘 다 볼 일).
     const tracking = readTrackingCheck(a.tracking_check);
     const tStatus = a.wcs_key ? tracking?.status ?? null : "not_configured";
-    if (s.serving && !isTrackingTrusted(tStatus)) raise("warn");
-    lines.push(`${head} 전환 추적 ${tStatus ? TRACKING_LABEL[tStatus] : "아직 확인 안 함"}${tracking ? ` (확인 ${ago(new Date(tracking.checkedAt), now)})` : ""}`);
+    const trusted = isTrackingTrusted(tracking, now);
+    if (s.serving && !trusted) raise("warn");
+    lines.push(`${head} 전환 추적 ${tStatus ? TRACKING_LABEL[tStatus] : "아직 확인 안 함"}${tracking ? ` (확인 ${ago(new Date(tracking.checkedAt), now)}${tStatus === "installed" && !trusted ? " ⚠️오래됨" : ""})` : ""}`);
     if (s.serving) {
       const [w] = await db.$queryRaw<{ ccnt: number; rows: number }[]>`
         SELECT coalesce(sum(ccnt),0)::int AS ccnt, count(*)::int AS rows FROM ad_performance_daily

@@ -45,13 +45,24 @@ export function normalizeVendor(
     }
   };
   const serpAio = engine === "ai_overviews" || engine === "google_ai_mode";
-  /** text 가 있으면 그대로, 없으면 markdown 에서 링크 문법을 걷어 낸 글자(링크 주소는 인용으로, 링크 글자는 답변에서 뺀다). */
+  /** 링크 문법([글자](주소 "제목"), [[1]](주소))을 걷어 낸다 — 주소는 인용으로, 링크 글자(출처명)는 답변에서 뺀다(codex 3·4차 MED). */
+  const stripLinks = (s: string) => s
+    .replace(/\[{1,2}[^\]]*\]{1,2}\(\s*([^)\s]+)(?:\s+"[^"]*")?\s*\)/g, (_m, url: string) => { add([{ url }]); return ""; })
+    .replace(/\s+/g, " ").trim();
+  /** text 가 있으면 그것을, 없으면 markdown 을 — 둘 다 링크 문법은 걷어 낸다. */
   const aioText = (node: Node): string => {
-    if (typeof node.text === "string" && node.text.trim()) return node.text.trim();
-    if (typeof node.markdown !== "string") return "";
-    return node.markdown
-      .replace(/\[{1,2}[^\]]*\]{1,2}\(([^)\s]+)\)/g, (_m, url: string) => { add([{ url }]); return ""; })
-      .replace(/\s+/g, " ").trim();
+    if (typeof node.text === "string" && node.text.trim()) return stripLinks(node.text);
+    return typeof node.markdown === "string" ? stripLinks(node.markdown) : "";
+  };
+  /** 자식·손자까지 내려가며 본문과 인용을 모은다(중첩된 문단을 놓치지 않게, codex 4차 MED). */
+  const collectAio = (children: Node[], depth = 0) => {
+    for (const child of children) {
+      const t = aioText(child);
+      if (t) text.push(t);
+      add(child.sources);
+      add(child.references);
+      if (depth < 4) collectAio(nodes(child.items), depth + 1);
+    }
   };
   const visit = (items: Node[]) => {
     for (const item of items) {
@@ -69,12 +80,8 @@ export function normalizeVendor(
         add(item.sources);
         add(item.references);
         const before = text.length;
-        for (const child of nodes(item.items)) {
-          const t = aioText(child);
-          if (t) text.push(t);
-          add(child.sources);
-          add(child.references);
-        }
+        collectAio(nodes(item.items));
+        // ⚠️ 상위 대체는 출처명이 평문으로 섞일 수 있다(링크만 걷어 낸다) — 자식에서 아무 글자도 못 뽑은 드문 경우에만 쓴다.
         if (text.length === before) {
           const t = aioText(item);
           if (t) text.push(t);

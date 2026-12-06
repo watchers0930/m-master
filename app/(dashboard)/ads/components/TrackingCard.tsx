@@ -51,10 +51,12 @@ export function TrackingCard({ account }: { account: AdAccountDTO }) {
     check.mutate(undefined, { onError: (e) => setNotice({ text: errorView(e).message, ok: false }) });
   };
   const status = saved.check?.status ?? (saved.wcsKey ? null : 'not_configured');
-  const statusColor = isTrackingTrusted(status) ? 'var(--green-700)' : 'var(--amber-700)';
+  const trusted = isTrackingTrusted(saved.check);
+  const statusColor = trusted ? 'var(--green-700)' : 'var(--amber-700)';
+  const statusText = !status ? '아직 확인 안 함' : status === 'installed' && !trusted ? '설치됨(확인이 오래됨 — 다시 확인하세요)' : TRACKING_LABEL[status];
 
   return (
-    <Card title="전환 추적(네이버 광고)" right={<span style={{ fontSize: 12, fontWeight: 700, color: statusColor }}>{status ? TRACKING_LABEL[status] : '아직 확인 안 함'}</span>}>
+    <Card title="전환 추적(네이버 광고)" right={<span style={{ fontSize: 12, fontWeight: 700, color: statusColor }}>{statusText}</span>}>
       <div style={subText}>
         네이버 광고 → 도구 → 전환 추적 관리에 보이는 공통키(s_로 시작)를 넣고, 측정할 전환을 고르세요. 설치는 고객사 사이트 개발자가 합니다.
         {saved.check && <> 마지막 확인 {new Date(saved.check.checkedAt).toLocaleString('ko-KR')}{saved.check.url ? ` · ${saved.check.url}` : ''}</>}

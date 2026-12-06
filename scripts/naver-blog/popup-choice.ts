@@ -18,10 +18,11 @@ export function buttonTextPattern(word: (typeof SAFE_BUTTON_WORDS)[number]): Reg
  * 사진·링크 카드·표 같은 다른 구성요소가 하나라도 있으면 비어 있지 않다(글자만 보면 사진만 남은 이어쓰기를 통과시킨다 — codex 3차 HIGH).
  * 자리표시자·폭 없는 공백은 빼고 본다. 마크업이 바뀌어 판정이 '비어 있지 않음'으로 기울면 게시하지 않는 쪽(안전)으로 멈춘다.
  */
-export interface EditorSnapshot { title: string | null; body: string; kinds: string[] }
+export interface EditorSnapshot { title: string | null; paragraphs: (string | null)[]; kinds: string[] }
 export function isEmptyEditor(s: EditorSnapshot): boolean {
   const allowed = s.kinds.length >= 1 && s.kinds.length <= 2 && s.kinds[0] === 'documentTitle' && s.kinds.slice(1).every((k) => k === 'text');
-  return allowed && s.title === '' && s.body.replace(/\|/g, '') === '';
+  // 문단을 이어 붙이지 않고 하나씩 본다 — 사용자가 쓴 '|' 를 구분자로 오인해 빈 글로 보던 누락(codex 4차 LOW).
+  return allowed && s.title === '' && s.paragraphs.every((p) => p === '');
 }
 
 /** 에디터 프레임에서 그대로 평가하는 스크립트(문자열 — 번들러가 함수에 이름 도우미를 끼워 넣지 않게). */
@@ -29,7 +30,7 @@ export const EDITOR_SNAPSHOT_SCRIPT = `(() => {
   const strip = (el) => { if (!el) return null; const c = el.cloneNode(true); c.querySelectorAll('.se-placeholder, [class*="placeholder"]').forEach((x) => x.remove()); return (c.textContent || '').replace(/[\\u200B\\uFEFF\\s]/g, ''); };
   return {
     title: strip(document.querySelector('.se-section-documentTitle')),
-    body: Array.from(document.querySelectorAll('.se-component:not(.se-documentTitle) .se-text-paragraph')).map(strip).join('|'),
+    paragraphs: Array.from(document.querySelectorAll('.se-component:not(.se-documentTitle) .se-text-paragraph')).map(strip),
     kinds: Array.from(document.querySelectorAll('.se-component')).map((e) => (Array.from(e.classList).find((c) => c.startsWith('se-') && c !== 'se-component' && !/^se-(l-|is-|section)/.test(c)) || '?').replace(/^se-/, '')),
   };
 })()`;

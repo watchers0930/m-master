@@ -80,6 +80,11 @@ export async function fillTitle(page: Page, title: string): Promise<void> {
   await page.waitForTimeout(500);
   await page.keyboard.type(title, { delay: 30 });
   await page.waitForTimeout(300);
+  // 사후 조건: 제목 칸에 정확히 이 제목만 있어야 한다 — 확인 뒤 클릭·입력 사이에 예전 제목이 복구돼 이어 붙은 경우를 잡는다(codex 4차 MED).
+  const typed = await page.frame('mainFrame')?.evaluate<EditorSnapshot>(EDITOR_SNAPSHOT_SCRIPT).catch(() => null);
+  const norm = (v: string) => v.replace(/[\u200B\uFEFF\s]/g, '');
+  if (!typed || typed.title !== norm(title))
+    throw new Error('[에디터] 제목이 입력한 값과 다름(이어쓰기 복구 가능성) — 게시하지 않음');
   console.log(`[제목] "${title.substring(0, 40)}..." 입력 완료`);
 }
 

@@ -7,6 +7,7 @@
 import { assertCredentialWritable } from "@/lib/credentials/anchor";
 import { sealForStorage } from "@/lib/credentials/seal";
 import { NaverAdsClient, NaverAdsError, adCredentialContext } from "@/lib/external/naver-searchad";
+import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import {
   adsChannelIdSchema, adsConnectSchema, adsReplaceKeysSchema, naverChannelListSchema, naverChannelSchema,
@@ -123,7 +124,11 @@ export async function selectChannel(ownerId: string, accountId: string, channelI
     throw new AdsHttpError("channel_not_approved", "비즈채널 검수가 끝나지 않았습니다(PC·모바일 모두 승인 필요). 검수 후 다시 선택하세요.", 409, {
       pcInspectStatus: channel.pcInspectStatus, mobileInspectStatus: channel.mobileInspectStatus,
     });
-  const { count } = await prisma.adAccount.updateMany({ where: { id: row.id, ownerId, status: "active" }, data: { businessChannelId: id } });
+  // 사이트(비즈채널)가 바뀌면 이전 사이트로 본 전환 추적 확인 결과는 지운다(4.5단계, codex 4차 MED).
+  const { count } = await prisma.adAccount.updateMany({
+    where: { id: row.id, ownerId, status: "active" },
+    data: { businessChannelId: id, ...(row.businessChannelId !== id ? { trackingCheck: Prisma.DbNull } : {}) },
+  });
   if (count === 0) throw notConnected();
   return accountDTO(ownerId, row.id);
 }

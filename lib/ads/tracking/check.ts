@@ -17,23 +17,35 @@ export const TRACKING_LABEL: Record<TrackingStatus, string> = {
   mismatch: "다른 공통키가 설치됨",
   script_only: "스크립트는 있음(공통키는 확인 못 함)",
   via_gtm: "태그 관리자 사용(직접 확인 필요)",
-  missing: "설치 안 됨",
+  missing: "페이지 HTML에서 찾지 못함",
   unreachable: "랜딩 페이지를 읽지 못함",
   not_configured: "공통키 미입력",
 };
 
-/** 광고를 켜도 전환을 믿고 볼 수 있는 상태. 나머지는 '제안 전체 켜기'에서 경고만(차단 아님). */
-export const isTrackingTrusted = (s: TrackingStatus | null | undefined) => s === "installed";
+/** 확인 결과를 믿는 기간 — 매일 크론이 도는데 이보다 오래됐으면 크론이 멈췄거나 설치가 바뀌었을 수 있다(codex 4차 MED). */
+export const TRACKING_FRESH_DAYS = 3;
+/** 광고를 켜도 전환을 믿고 볼 수 있는 상태(설치됨 + 최근 확인). 나머지는 '제안 전체 켜기'에서 경고만(차단 아님). */
+export function isTrackingTrusted(check: Pick<TrackingCheck, "status" | "checkedAt"> | null | undefined, now: Date = new Date()): boolean {
+  if (check?.status !== "installed") return false;
+  const at = Date.parse(check.checkedAt);
+  return Number.isFinite(at) && now.getTime() - at <= TRACKING_FRESH_DAYS * 864e5;
+}
 
 const MAX_KEYS = 5;
 
+/** 실행되지 않는 HTML 주석은 빼고 본다 — 주석·설명에만 있는 스크립트 주소·키로 '설치됨'이 되던 오탐(codex 4차 MED). */
+const stripComments = (html: string) => html.replace(/<!--[\s\S]*?-->/g, " ");
+
 export function classifyTrackingHtml(html: string, wcsKey: string): { status: TrackingStatus; foundKeys: string[] } {
-  const hasScript = html.includes(WCS_SCRIPT_HOST);
-  const foundKeys = [...new Set(html.match(WCS_KEY_IN_TEXT) ?? [])].slice(0, MAX_KEYS);
-  if (hasScript && foundKeys.includes(wcsKey)) return { status: "installed", foundKeys };
-  if (hasScript && foundKeys.length > 0) return { status: "mismatch", foundKeys };
+  const live = stripComments(html);
+  const hasScript = live.includes(WCS_SCRIPT_HOST);
+  // 숫자가 섞인 s_ 토큰만 공통키 후보(일반 단어 s_marketing 제외). 판정은 전체 목록으로 하고, 저장 목록만 자른다.
+  const all = [...new Set(live.match(WCS_KEY_IN_TEXT) ?? [])].filter((k) => /\d/.test(k));
+  const foundKeys = all.includes(wcsKey) ? [wcsKey, ...all.filter((k) => k !== wcsKey)].slice(0, MAX_KEYS) : all.slice(0, MAX_KEYS);
+  if (hasScript && all.includes(wcsKey)) return { status: "installed", foundKeys };
+  if (hasScript && all.length > 0) return { status: "mismatch", foundKeys };
   if (hasScript) return { status: "script_only", foundKeys };
-  if (/googletagmanager\.com\/gtm\.js/.test(html)) return { status: "via_gtm", foundKeys };
+  if (/googletagmanager\.com\/gtm\.js/.test(live)) return { status: "via_gtm", foundKeys };
   return { status: "missing", foundKeys };
 }
 

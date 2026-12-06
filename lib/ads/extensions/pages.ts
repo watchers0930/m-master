@@ -4,6 +4,8 @@
 //   리다이렉트도 같은 호스트·기본 포트(443)만 따라간다. 본문을 읽다 끊긴 페이지는 제목 없음으로 넘어간다.
 // - deadLinks: 각 주소를 GET(리다이렉트는 같은 호스트 안에서 최대 3번)해 최종 200이 아니면 죽은 링크. 등록 직전에 부른다.
 // 요청 대상은 늘 랜딩 호스트로 제한된다(입력 주소는 rules.ts가 같은 호스트만 통과시킨다 — 다른 호스트로 리다이렉트되면 죽은 링크).
+import { isPublicHost } from "@/lib/net/public-host";
+
 export type SitePage = { url: string; title: string | null };
 type Fetch = typeof fetch;
 
@@ -31,6 +33,12 @@ async function readCapped(res: Response, max: number): Promise<string> {
 
 /** 같은 호스트 안에서만 리다이렉트를 따라간다. 최종 응답(다른 호스트·횟수 초과·네트워크 오류면 null). */
 async function getSameHost(url: string, host: string, fetchImpl: Fetch): Promise<Response | null> {
+  // 첫 요청도 리다이렉트와 같은 기준(https·기본 포트·사용자 정보 없음·같은 호스트) + 공개 주소(DNS 결과가 사설·루프백·메타데이터 대역이면 거절).
+  // 리다이렉트는 같은 호스트만 따라가므로 이 한 번의 확인이 전 구간에 적용된다(codex 4차 HIGH — 첫 요청 SSRF). SEO 진단과 같은 검사(lib/net/public-host.ts).
+  let first: URL;
+  try { first = new URL(url); } catch { return null; }
+  if (first.protocol !== "https:" || first.hostname.toLowerCase() !== host || (first.port && first.port !== "443") || first.username || first.password) return null;
+  if (!(await isPublicHost(host))) return null;
   let current = url;
   for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
     let res: Response;

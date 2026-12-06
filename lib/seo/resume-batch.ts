@@ -111,42 +111,49 @@ export async function resumeBatch(input: { limit: number; passes: number }) {
     };
     let passes = 0;
     let error = false;
-    const before = await settledCount(audit.id);
-    let settled = before;
+    let before = 0;
+    let settled = 0;
+    // 감사 하나의 조회·처리 오류가 배치 전체를 멈추지 않게 통째로 격리한다(codex 4차 MED — 처리 전후 count 도 실패할 수 있다).
+    try {
+      before = await settledCount(audit.id);
+      settled = before;
 
-    // 활성 태스크가 없으면 수거할 게 없고 상태만 pending → 한 번 돌려 synthesize로 마감.
-    if ((await activeCount(audit.id)) === 0) {
-      try {
-        await run();
-        passes = 1;
-      } catch {
-        error = true;
-      }
-      processed.push({ auditId: audit.id, passes, collected: 0, error });
-      continue;
-    }
-
-    while (passes < input.passes && Date.now() + PASS_BUDGET_MS < deadline) {
-      if ((await collectableCount(audit.id)) === 0) {
-        // Expire stale reservations or advance waiting state without never-submitted POSTs.
-        if (passes === 0) {
-          try { await run(); passes++; }
-          catch { error = true; }
+      // 활성 태스크가 없으면 수거할 게 없고 상태만 pending → 한 번 돌려 synthesize로 마감.
+      if ((await activeCount(audit.id)) === 0) {
+        try {
+          await run();
+          passes = 1;
+        } catch {
+          error = true;
         }
-        break;
+        processed.push({ auditId: audit.id, passes, collected: 0, error });
+        continue;
       }
-      try {
-        await run();
-      } catch {
-        // 한 감사의 실패가 배치 전체를 막지 않도록 격리한다.
-        error = true;
-        break;
+
+      while (passes < input.passes && Date.now() + PASS_BUDGET_MS < deadline) {
+        if ((await collectableCount(audit.id)) === 0) {
+          // Expire stale reservations or advance waiting state without never-submitted POSTs.
+          if (passes === 0) {
+            try { await run(); passes++; }
+            catch { error = true; }
+          }
+          break;
+        }
+        try {
+          await run();
+        } catch {
+          // 한 감사의 실패가 배치 전체를 막지 않도록 격리한다.
+          error = true;
+          break;
+        }
+        passes += 1;
+        // 이번 패스에 수거(종결)가 늘지 않았다면 남은 건 벤더 대기분 → 다음 실행으로 넘긴다.
+        const now = await settledCount(audit.id);
+        if (now <= settled) break;
+        settled = now;
       }
-      passes += 1;
-      // 이번 패스에 수거(종결)가 늘지 않았다면 남은 건 벤더 대기분 → 다음 실행으로 넘긴다.
-      const now = await settledCount(audit.id);
-      if (now <= settled) break;
-      settled = now;
+    } catch {
+      error = true;
     }
     processed.push({ auditId: audit.id, passes, collected: settled - before, error });
   }

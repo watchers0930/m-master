@@ -22,14 +22,15 @@ test('취소 버튼은 실측 클래스로 특정한다', () => {
 
 test('빈 새 글 판정 — 12-06 실측 스냅샷(구성요소 허용 목록)', () => {
   const NEW = ['documentTitle', 'text'];
-  assert.equal(isEmptyEditor({ title: '', body: '', kinds: NEW }), true, '새 글(실측)');
-  assert.equal(isEmptyEditor({ title: '점검용임시제목', body: '점검용임시본문', kinds: NEW }), false, '이어쓰기 후(실측)');
-  assert.equal(isEmptyEditor({ title: '', body: '|남은본문', kinds: NEW }), false, '본문만 남음');
-  assert.equal(isEmptyEditor({ title: '', body: '', kinds: ['documentTitle', 'image'] }), false, '사진만 남은 이어쓰기(codex 3차 HIGH)');
-  assert.equal(isEmptyEditor({ title: '', body: '', kinds: ['documentTitle', 'text', 'oglink'] }), false, '링크 카드 남음');
-  assert.equal(isEmptyEditor({ title: '', body: '', kinds: ['documentTitle', 'text', 'text'] }), false, '빈 글 상자라도 여러 개면 이전 내용 흔적');
-  assert.equal(isEmptyEditor({ title: null, body: '', kinds: [] }), false, '제목 영역을 못 읽음 = 확인 불가');
-  assert.equal(isEmptyEditor({ title: '', body: '', kinds: ['?', 'text'] }), false, '종류를 모르면 비어 있다고 보지 않음');
+  assert.equal(isEmptyEditor({ title: '', paragraphs: [''], kinds: NEW }), true, '새 글(실측)');
+  assert.equal(isEmptyEditor({ title: '점검용임시제목', paragraphs: ['점검용임시본문'], kinds: NEW }), false, '이어쓰기 후(실측)');
+  assert.equal(isEmptyEditor({ title: '', paragraphs: ['', '남은본문'], kinds: NEW }), false, '본문만 남음');
+  assert.equal(isEmptyEditor({ title: '', paragraphs: [''], kinds: ['documentTitle', 'image'] }), false, '사진만 남은 이어쓰기(codex 3차 HIGH)');
+  assert.equal(isEmptyEditor({ title: '', paragraphs: [''], kinds: ['documentTitle', 'text', 'oglink'] }), false, '링크 카드 남음');
+  assert.equal(isEmptyEditor({ title: '', paragraphs: [''], kinds: ['documentTitle', 'text', 'text'] }), false, '빈 글 상자라도 여러 개면 이전 내용 흔적');
+  assert.equal(isEmptyEditor({ title: null, paragraphs: [], kinds: [] }), false, '제목 영역을 못 읽음 = 확인 불가');
+  assert.equal(isEmptyEditor({ title: '', paragraphs: [''], kinds: ['?', 'text'] }), false, '종류를 모르면 비어 있다고 보지 않음');
+  assert.equal(isEmptyEditor({ title: '', paragraphs: ['|'], kinds: NEW }), false, "본문이 '|' 하나여도 비어 있지 않음(codex 4차 LOW)");
 });
 
 test('게시 흐름: 팝업 처리 → 빈 에디터 확인 → 제목 입력 순서(배선 회귀)', () => {

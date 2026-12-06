@@ -10,24 +10,29 @@ import { accountDTO, loadOwnedAccount, withAccountClient, type AdsDeps } from ".
 import { getText } from "../extensions/pages";
 import { hostOf } from "../extensions/rules";
 import { readLandingUrl } from "../landing";
+import { AdsHttpError } from "../http";
 import { classifyTrackingHtml, type TrackingCheck } from "./check";
 
 const MAX_HTML = 2_000_000;
 const CRON_LIMIT = 50;
+const CRON_BUDGET_MS = 250_000; // 함수 300초 안에서
+const PER_ACCOUNT_WORST_MS = 70_000;
 export type TrackingDeps = AdsDeps & { fetchPage?: typeof fetch; now?: Date };
 
 export async function saveTrackingSettings(ownerId: string, accountId: string, input: { wcsKey: string | null; conversionTypes: string[] }): Promise<AdAccountDTO> {
   assertAdsOwner(ownerId);
   const row = await loadOwnedAccount(ownerId, accountId);
   const keyChanged = (row.wcsKey ?? null) !== input.wcsKey;
-  await prisma.adAccount.update({
-    where: { id: row.id },
+  // 읽은 키 그대로일 때만 저장한다 — 그사이 다른 저장이 키를 바꿨으면 '키 안 바뀜'으로 잘못 판단해 옛 확인 결과를 남기지 않게(codex 4차 MED).
+  const { count } = await prisma.adAccount.updateMany({
+    where: { id: row.id, ownerId, wcsKey: row.wcsKey },
     data: {
       wcsKey: input.wcsKey,
       conversionTypes: input.conversionTypes,
       ...(keyChanged ? { trackingCheck: Prisma.DbNull } : {}),
     },
   });
+  if (count === 0) throw new AdsHttpError("tracking_conflict", "다른 곳에서 공통키가 바뀌었습니다. 새로고침한 뒤 다시 저장하세요.", 409);
   return accountDTO(ownerId, row.id);
 }
 
@@ -50,8 +55,8 @@ async function checkRow(row: Awaited<ReturnType<typeof loadOwnedAccount>>, deps:
       result = { status: "unreachable", checkedAt, url, foundKeys: [] };
     }
   }
-  // 확인 도중 공통키가 바뀌었으면 옛 키로 본 결과를 쓰지 않는다(조건부 갱신).
-  await prisma.adAccount.updateMany({ where: { id: row.id, wcsKey: row.wcsKey }, data: { trackingCheck: result } });
+  // 확인 도중 공통키·비즈채널이 바뀌었으면 옛 키·옛 사이트로 본 결과를 쓰지 않는다(조건부 갱신, codex 4차 MED).
+  await prisma.adAccount.updateMany({ where: { id: row.id, wcsKey: row.wcsKey, businessChannelId: row.businessChannelId }, data: { trackingCheck: result } });
   return result;
 }
 
@@ -64,9 +69,12 @@ export async function checkTracking(ownerId: string, accountId: string, deps: Tr
 
 /** 매일 크론: 공통키가 있는 활성 계정(오래 확인 안 한 순)을 차례로 확인. 한 계정 실패가 나머지를 막지 않는다. */
 export async function checkAllTracking(deps: TrackingDeps = {}) {
+  const deadline = Date.now() + CRON_BUDGET_MS;
   const rows = await prisma.adAccount.findMany({ where: { status: "active", wcsKey: { not: null } }, orderBy: { updatedAt: "asc" }, take: CRON_LIMIT });
   const counts: Record<string, number> = {};
   for (const row of rows) {
+    // 계정당 최악 = 네이버 GET + 사이트 요청(리다이렉트 3회 × 5초). 남은 시간이 그보다 적으면 다음 실행으로(오래 안 본 계정부터라 밀리지 않는다).
+    if (Date.now() + PER_ACCOUNT_WORST_MS > deadline) { counts.deferred = (counts.deferred ?? 0) + 1; continue; }
     const r = await checkRow(row, deps);
     counts[r.status] = (counts[r.status] ?? 0) + 1;
   }
