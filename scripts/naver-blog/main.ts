@@ -16,6 +16,7 @@ import { ensureLoggedIn } from './login';
 import { publishOne } from './publish';
 import { pruneScreenshots } from './screenshot';
 import { createWorkerRun, exitCodeOf, type WorkerSession } from './worker-run';
+import { scheduleWindow } from './schedule-window';
 
 const api = createWorkerApi({ appUrl: APP_URL, apiKey: API_KEY, ownerId: OWNER_ID });
 let browser: Browser | null = null;
@@ -66,6 +67,9 @@ async function main(): Promise<number> {
   if (!API_KEY) { console.error('BLOG_PUBLISH_API_KEY 없음. 종료.'); return 1; }
   // 작업자 1개 = 소유자 1명(네이버 계정 1개). 소유자 미지정이면 서버도 거절하지만 여기서 먼저 멈춘다.
   if (!OWNER_ID) { console.error('BLOG_PUBLISH_OWNER_ID 없음. 종료.'); return 1; }
+  // 늦게 깨어난 러너의 예약 실행은 글을 가져가기(claim) 전에 멈춘다 — 다음 예약 시각에 정상 발행된다.
+  const window = scheduleWindow(process.env.PUBLISH_TRIGGER, process.env.PUBLISH_SCHEDULE, new Date());
+  if (!window.ok) { console.warn(`[예약] 허용 시간대 밖(${window.reason}) — 게시하지 않고 종료`); return 0; }
   pruneScreenshots();
   return exitCodeOf(await worker.run());
 }

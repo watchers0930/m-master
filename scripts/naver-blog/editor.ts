@@ -139,13 +139,13 @@ export async function insertVestraFooter(page: Page, topic: string): Promise<voi
   await page.keyboard.press('Enter');
 
   await page.keyboard.type(
-    '근저당·가압류·소유권 변경 — 모르는 사이 생기는 위험을 실시간으로 알려드립니다.',
+    '근저당·가압류·소유권 변경 — 모르는 사이 생기는 등기 변동을 감시해 알려드립니다.',
     { delay: 5 },
   );
   await page.keyboard.press('Enter');
   await page.keyboard.press('Enter');
 
-  await page.keyboard.type('https://vestra-plum.vercel.app', { delay: 5 });
+  await page.keyboard.type('https://vestra.ai.kr', { delay: 5 });
 
   await page.waitForTimeout(300);
   console.log('[베스트라] 홍보 푸터 삽입 완료');
