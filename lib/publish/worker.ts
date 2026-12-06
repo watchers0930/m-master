@@ -21,7 +21,7 @@ export async function pendingBlogContent(ownerId: string) {
     ] }, select: { id: true } });
     if (daily) { limited = true; return null; }
     const eligible=await tx.$queryRaw<{ id:string }[]>`SELECT c.id FROM contents c
-      WHERE c.owner_id=${ownerId} AND c.channel='blog' AND c.status='draft' AND c.review_status='approved'
+      WHERE c.owner_id=${ownerId} AND c.channel='blog' AND c.status='draft' AND c.review_status='approved' AND c.reviewed_by=${ownerId}
       AND NOT EXISTS (SELECT 1 FROM publish_claims p WHERE p.target_type='content' AND p.target_id=c.id
         AND p.channel='blog' AND p.status IN ('claimed','sent','unknown'))
       AND NOT EXISTS (SELECT 1 FROM schedule_slots s WHERE s.content_id=c.id AND s.owner_id=${ownerId}

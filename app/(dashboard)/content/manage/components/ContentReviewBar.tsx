@@ -30,6 +30,8 @@ export default function ContentReviewBar({ content }: { content: ContentDetail }
   const disabled = pending || locked;
   const run = (d: ReviewDecision, r?: string, onDone?: () => void) => submit(d, content.updated_at, r, onDone);
   const rs = content.review_status;
+  // 검사를 통과해 저장 때 자동 승인된 블로그 초안 — 사람이 확정해야 자동 발행 대상이 된다.
+  const autoApproved = rs === 'approved' && !content.reviewed_by && content.channel === 'blog' && content.status === 'draft';
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 8, padding: '10px 12px', border: '1px solid var(--border)', borderRadius: 8, background: 'var(--surface)' }}>
@@ -48,6 +50,9 @@ export default function ContentReviewBar({ content }: { content: ContentDetail }
           )}
           {rs === 'rejected' && (
             <button type="button" disabled={disabled} onClick={() => run('request_review')} style={btn('var(--surface)', 'var(--text)', 'var(--border)', disabled)}>재검토 요청</button>
+          )}
+          {autoApproved && (
+            <button type="button" disabled={disabled} onClick={() => run('approve')} style={btn('var(--blue-500)', '#fff', 'var(--blue-500)', disabled)}>승인 확정</button>
           )}
           {rs === 'approved' && (
             <button
@@ -89,6 +94,9 @@ export default function ContentReviewBar({ content }: { content: ContentDetail }
       )}
 
       {locked && <p style={{ fontSize: 11, color: 'var(--amber-700)', margin: 0 }}>발행이 진행 중이라 검토 상태를 바꿀 수 없습니다.</p>}
+      {autoApproved && !locked && (
+        <p style={{ fontSize: 12, color: 'var(--sub)', margin: 0 }}>검사를 통과해 자동 승인된 글입니다. 자동 발행(월·수·금)에 넣으려면 ‘승인 확정’을 누르세요.</p>
+      )}
       {rs === 'pending_review' && !locked && (
         <p style={{ fontSize: 12, color: 'var(--sub)', margin: 0 }}>승인해도 즉시 게시되지 않습니다. 다음 발행 주기에 게시됩니다.</p>
       )}

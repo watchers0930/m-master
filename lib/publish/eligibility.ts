@@ -1,7 +1,7 @@
 import type { Channel } from '@/types/db';
 export type PublishTarget =
   | { type: 'content'; content: { id: string; ownerId: string; channel: string; status: string;
-      reviewStatus: string; updatedAt: Date; parentContentId: string | null };
+      reviewStatus: string; reviewedBy?: string | null; updatedAt: Date; parentContentId: string | null };
       parent: { reviewStatus: string; ownerId: string } | null }
   | { type: 'idea_job'; job: { id: string; ownerId: string; channel: string; status: string; scheduledAt: Date | null } };
 export type PublishContext = {
@@ -9,7 +9,7 @@ export type PublishContext = {
   expectedVersion?: Date; alreadySent: boolean; activeClaimHeldByOther: boolean;
 };
 export type PublishBlockReason = 'owner_mismatch' | 'channel_mismatch' | 'not_approved' | 'rejected'
-  | 'parent_not_approved' | 'already_published' | 'claim_held' | 'version_mismatch' | 'not_due' | 'job_not_pending';
+  | 'parent_not_approved' | 'not_human_approved' | 'already_published' | 'claim_held' | 'version_mismatch' | 'not_due' | 'job_not_pending';
 export type PublishDecision = { allowed: true } | { allowed: false; reason: PublishBlockReason };
 export function isPublishable(target: PublishTarget, ctx: PublishContext): PublishDecision {
   const fail = (reason: PublishBlockReason): PublishDecision => ({ allowed: false, reason });
@@ -19,6 +19,9 @@ export function isPublishable(target: PublishTarget, ctx: PublishContext): Publi
   if (target.type === 'content') {
     if (target.content.reviewStatus === 'rejected') return fail('rejected');
     if (target.content.reviewStatus !== 'approved') return fail('not_approved');
+    // 무인 발행(작업자)은 소유자가 직접 승인한 글만 — 저장 시 자동 승인(검사 통과 수동 글, reviewedBy=null)은 사람이 읽었다는
+    // 뜻이 아니다(codex 12-05 9차 HIGH). 사람이 누르는 수동·예약 발행은 그 행위가 의도이므로 기존대로.
+    if (ctx.trigger === 'worker' && target.content.reviewedBy !== ctx.actorOwnerId) return fail('not_human_approved');
     if (target.content.parentContentId && (!target.parent || target.parent.ownerId !== ctx.actorOwnerId || target.parent.reviewStatus !== 'approved')) return fail('parent_not_approved');
     if (target.content.status === 'published') return fail('already_published');
   }

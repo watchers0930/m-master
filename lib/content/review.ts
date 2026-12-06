@@ -36,9 +36,12 @@ export async function reviewContentRecord(ownerId: string, id: string, input: Co
     const row = await lockContent(tx, ownerId, id);
     await assertNoPublishClaim(tx, ownerId, id);
     const target = { approve: 'approved', reject: 'rejected', request_review: 'pending_review' }[input.decision];
-    if (row.reviewStatus === target) return { ...row, changed: false };
+    // 저장 시 자동 승인된 글(검사 통과 수동 글, reviewedBy 없음)을 사람이 '승인'하면 승인 기록을 남긴다 —
+    // 무인 자동 발행은 사람 승인 기록이 있는 글만 내보낸다(codex 12-05 9차 HIGH, lib/publish/eligibility.ts).
+    const confirmAuto = target === 'approved' && row.reviewStatus === 'approved' && row.reviewedBy !== ownerId;
+    if (row.reviewStatus === target && !confirmAuto) return { ...row, changed: false };
     if (row.updatedAt.getTime() !== Date.parse(input.expected_updated_at)) contentConflict('version_conflict', row.updatedAt);
-    if (input.decision !== 'request_review' && row.reviewStatus !== 'pending_review') contentConflict('invalid_transition');
+    if (input.decision !== 'request_review' && row.reviewStatus !== 'pending_review' && !confirmAuto) contentConflict('invalid_transition');
     const result = await tx.content.updateMany({ where: { id, ownerId, updatedAt: row.updatedAt }, data: {
       reviewStatus: target, updatedAt: nextContentVersion(row.updatedAt),
       reviewedAt: target === 'pending_review' ? null : new Date(),
