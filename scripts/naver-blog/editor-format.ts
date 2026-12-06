@@ -42,7 +42,19 @@ export async function focusTextEnd(page: Page): Promise<void> {
   await page.keyboard.press('End');
 }
 
+/**
+ * 줄 머리 번호('1. '·'2) ')는 키 입력 없이 넣고 나머지 글자를 돌려준다. 에디터가 키로 입력된 '1. '을 자동 번호 목록으로 바꿔
+ * 본문의 번호와 겹쳐 '2. 2. …'가 된다(12-06 dry-run 실측, 7월 글은 평범한 문단). insertText 는 자동 변환을 일으키지 않는다(실측).
+ */
+export async function insertLeadingMarker(page: Page, text: string): Promise<string> {
+  const marker = text.match(/^\s*\d+[.)]\s+/);
+  if (!marker) return text;
+  await page.keyboard.insertText(marker[0]);
+  return text.slice(marker[0].length);
+}
+
 export async function typeWithFormatting(page: Page, text: string): Promise<void> {
+  text = await insertLeadingMarker(page, text);
   // **bold**와 *italic* 구간 분리
   const parts = text.split(/(\*\*[^*]+?\*\*|\*[^*]+?\*)/g);
 

@@ -5,7 +5,7 @@ import * as path from 'path';
 import type { Page } from 'playwright';
 import {
   applyHeadingStyle, typeWithFormatting, typeBlockquote, setTextColor, typeTableBlock, extractTags,
-  MOD_KEY, COLOR_NORMAL, COLOR_HEADING, focusTextEnd,
+  MOD_KEY, COLOR_NORMAL, COLOR_HEADING, focusTextEnd, insertLeadingMarker,
 } from './editor-format';
 
 // ---------------------------------------------------------------------------
@@ -79,7 +79,8 @@ async function insertImage(
 const IMAGE_MARKER = /^\[이미지:.*?\]\s*$/;
 const HEADING_RE = /^(#{2,3})\s+(.+)$/;
 const TABLE_HEADER_RE = /^\|.+\|$/;
-const TABLE_SEPARATOR_RE = /^\|[\s:-]+\|$/;
+// 칸이 여러 개인 구분선(|---|---|)도 인식한다 — 예전 식은 칸 사이 '|'를 허용하지 않아 표가 마크다운 원문으로 입력됐다(12-06 실측)
+const TABLE_SEPARATOR_RE = /^\|(?:\s*:?-+:?\s*\|)+$/;
 const TAG_LINE_RE = /^\*{0,2}태그:\*{0,2}\s*#/;
 const HR_RE = /^---+$/;
 const BLOCKQUOTE_RE = /^>\s*(.+)/;
@@ -197,7 +198,7 @@ export async function fillBody(
       const styled = await applyHeadingStyle(page, level);
       await setTextColor(page, COLOR_HEADING);
       if (!styled) await page.keyboard.press(`${MOD_KEY}+b`);
-      await page.keyboard.type(headingText, { delay: 10 });
+      await page.keyboard.type(await insertLeadingMarker(page, headingText), { delay: 10 });
       if (!styled) await page.keyboard.press(`${MOD_KEY}+b`);
       await setTextColor(page, COLOR_NORMAL);
 

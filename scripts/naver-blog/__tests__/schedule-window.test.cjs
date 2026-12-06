@@ -153,3 +153,18 @@ test('본문 끝 커서는 focusTextEnd 한 곳에서만 잡는다(가운데 클
   const fmt = fs.readFileSync(path.resolve(__dirname, '../editor-format.ts'), 'utf8');
   assert.match(fmt, /export async function focusTextEnd[\s\S]*?position: \{ x: Math\.max\(1, box\.width - 2\), y: Math\.max\(1, box\.height - 2\) \}[\s\S]*?press\('End'\)/);
 });
+
+test('표 구분선은 칸이 여럿이어도 인식하고, 줄 머리 번호는 키 입력 없이 넣는다(12-06 dry-run 실측 2건)', async () => {
+  const body = fs.readFileSync(path.resolve(__dirname, '../editor-body.ts'), 'utf8');
+  const re = new RegExp(body.match(/const TABLE_SEPARATOR_RE = \/(.+)\/;/)[1]);
+  for (const ok of ['|------|--------|--------|', '|---|', '| :--- | ---: | :-: |']) assert.ok(re.test(ok), ok);
+  for (const no of ['| 근저당 설정 | 새로운 근저당 2억 |', '|abc|', '||']) assert.ok(!re.test(no), no);
+  const { insertLeadingMarker } = require('../editor-format.ts');
+  const calls = [];
+  const page = { keyboard: { insertText: async t => { calls.push(t); } } };
+  assert.equal(await insertLeadingMarker(page, '2. 주요 권리 항목 점검'), '주요 권리 항목 점검');
+  assert.equal(await insertLeadingMarker(page, '10) 열 번째'), '열 번째');
+  assert.equal(await insertLeadingMarker(page, '2026년 최신 동향'), '2026년 최신 동향');
+  assert.equal(await insertLeadingMarker(page, '• 소유권: 확인'), '• 소유권: 확인');
+  assert.deepEqual(calls, ['2. ', '10) ']);
+});
