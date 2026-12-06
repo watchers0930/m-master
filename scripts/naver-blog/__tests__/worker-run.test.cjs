@@ -158,7 +158,9 @@ test('blogIdFromUrl: 경로·쿼리 형태, 페이지 이름·다른 호스트�
   assert.equal(blogIdFromUrl('https://blog.naver.com/bmicns/224110000000'), 'bmicns');
   assert.equal(blogIdFromUrl('https://blog.naver.com/BMICNS?Redirect=Write&'), 'bmicns');
   assert.equal(blogIdFromUrl('https://m.blog.naver.com/PostView.naver?blogId=bmicns&logNo=1'), 'bmicns');
+  assert.equal(blogIdFromUrl('https://blog.naver.com/bmicns/1?blogId=BMICNS'), 'bmicns', '같은 ID 면 통과');
   for (const u of ['https://blog.naver.com/MyBlog.naver', 'https://blog.naver.com/GoBlogWrite.naver', 'https://nid.naver.com/nidlogin.login',
-    'https://evil.com/bmicns/1', 'https://blog.naver.com/', 'not a url', 'https://blog.naver.com/PostView.naver?blogId=a%20b'])
+    'https://evil.com/bmicns/1', 'https://blog.naver.com/', 'not a url', 'https://blog.naver.com/PostView.naver?blogId=a%20b',
+    'https://blog.naver.com/other/224000000001?blogId=bmicns'])
     assert.equal(blogIdFromUrl(u), null, u);
 });

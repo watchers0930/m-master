@@ -16,10 +16,14 @@ export function blogIdFromUrl(raw: string): string | null {
   let url: URL;
   try { url = new URL(raw); } catch { return null; }
   if (!['blog.naver.com', 'm.blog.naver.com'].includes(url.hostname)) return null;
-  const query = url.searchParams.get('blogId');
-  if (query) return ID.test(query) ? query.toLowerCase() : null;
   const first = url.pathname.split('/').filter(Boolean)[0] ?? '';
-  return ID.test(first) && !first.includes('.') ? first.toLowerCase() : null;
+  const path = ID.test(first) && !first.includes('.') ? first.toLowerCase() : null;
+  const param = url.searchParams.get('blogId');
+  const query = param === null ? null : ID.test(param) ? param.toLowerCase() : '';
+  if (query === '') return null; // 형식이 틀린 blogId
+  // 경로와 쿼리가 서로 다른 블로그를 가리키면 판정하지 않는다(codex 12차 B — /other/1?blogId=me 를 me 로 읽던 모호성)
+  if (path && query && path !== query) return null;
+  return path ?? query;
 }
 
 /** 로그인된 계정의 블로그 ID — '내 블로그'는 로그인 계정의 블로그 주소로 넘어간다. */

@@ -192,4 +192,5 @@ test('게시 때 승인·검사 밖 고정 문구를 붙이지 않는다(블로�
     ['../../../lib/publish/naver-cafe.ts', /CAFE_FOOTER/], ['../../../lib/publish/naver-cafe-content.ts', /CAFE_FOOTER|VESTRA \|/]])
     assert.ok(!banned.test(read(file)), file);
   assert.match(read('../../../lib/publish/naver-cafe.ts'), /const htmlBody = buildNaverCafeContent\(opts\.content, \[\]\);/);
+  assert.ok(!/footer_appended|서비스 안내 푸터/.test(read('../../../lib/content/publish-payload.ts') + read('../../../app/(dashboard)/content/manage/components/ChannelPayloadPreview.tsx')), '미리보기도 푸터 안내 없음');
 });

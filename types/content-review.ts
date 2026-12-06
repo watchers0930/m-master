@@ -55,7 +55,7 @@ export type PublishPreviewDTO =
   | { channel: 'blog'; text: string; images: string[] }
   | { channel: 'instagram'; mode: 'carousel' | 'single' | 'blocked'; text: string; images: string[]; blocked_reason: string | null }
   | { channel: 'facebook'; mode: 'photo' | 'text'; text: string; images: string[] }
-  | { channel: 'naver_cafe'; subject: string; text: string; images: string[]; footer_appended: true };
+  | { channel: 'naver_cafe'; subject: string; text: string; images: string[] };
 
 /** PATCH /api/content/[id] 요청 (설계 §4.2) — strict, 수정 필드 최소 1개 */
 export interface ContentPatchBody {

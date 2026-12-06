@@ -76,7 +76,6 @@ export default function ChannelPayloadPreview({ preview }: { preview: Exclude<Pu
       <div>
         <p style={LABEL}>본문</p>
         <div style={BOX}>{preview.text ? renderBodyWithImages(preview.text, [], true) : <span style={{ color: 'var(--sub)' }}>본문이 없습니다</span>}</div>
-        {preview.footer_appended && <p style={{ fontSize: 12, color: 'var(--sub)', margin: '6px 0 0' }}>본문 하단에 서비스 안내 푸터가 자동으로 추가됩니다.</p>}
       </div>
     </>
   );

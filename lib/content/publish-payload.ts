@@ -12,7 +12,7 @@ export function buildPublishPreview(channel: Channel, src: PayloadSource): Publi
     return { channel: plan.channel, mode: plan.mode, text: buildInstagramCaption(plan.text), images: plan.images, blocked_reason: plan.blockedReason };
   }
   if (plan.channel === 'facebook') return { ...plan, text: buildFacebookMessage(plan.text) };
-  // 카페: 본문은 마크다운→HTML 변환(인라인 이미지 없음) + 고정 푸터. 미리보기는 마크다운을 이미지 마커 없이 렌더.
-  if (plan.channel === 'naver_cafe') return { ...plan, footer_appended: true };
+  // 카페: 본문은 마크다운→HTML 변환(인라인 이미지 없음). 고정 푸터는 12-06 제거 — 미리보기는 마크다운을 이미지 마커 없이 렌더.
+  if (plan.channel === 'naver_cafe') return plan;
   return plan;
 }

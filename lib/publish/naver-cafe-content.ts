@@ -1,4 +1,4 @@
-// lib/publish/naver-cafe-content.ts — 네이버 카페 본문 HTML·푸터·태그 생성(순수 함수). 전송은 naver-cafe.ts.
+// lib/publish/naver-cafe-content.ts — 네이버 카페 본문 HTML·태그 생성(순수 함수). 전송은 naver-cafe.ts.
 // ---------------------------------------------------------------------------
 // 마크다운 → HTML 변환 (네이버 카페 API는 HTML content 지원)
 // 블로그 수준의 구조(소제목, 강조, 목록, 이미지 플레이스홀더)를 유지한다.
