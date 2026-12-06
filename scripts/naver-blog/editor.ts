@@ -1,6 +1,6 @@
 // scripts/naver-blog/editor.ts — SE 에디터 팝업·제목·구분선·푸터·태그 (원본에서 이동, 동작 동일)
 import type { Page } from 'playwright';
-import { MOD_KEY } from './editor-format';
+import { MOD_KEY, focusTextEnd } from './editor-format';
 
 // ---------------------------------------------------------------------------
 // SE 에디터: 자동 저장 복구 팝업 처리
@@ -111,7 +111,7 @@ export async function insertVestraFooter(page: Page, topic: string): Promise<voi
   const fl = page.frameLocator('iframe[name="mainFrame"]');
 
   // 본문 마지막 텍스트 영역에 커서 이동
-  await fl.locator('.se-section-text').last().click();
+  await focusTextEnd(page);
   await page.waitForTimeout(300);
 
   // 빈 줄 + 구분선
@@ -120,7 +120,7 @@ export async function insertVestraFooter(page: Page, topic: string): Promise<voi
   await insertDivider(page);
 
   // 구분선 아래 텍스트 영역 클릭
-  await fl.locator('.se-section-text').last().click();
+  await focusTextEnd(page);
   await page.waitForTimeout(300);
 
   // 베스트라 소개 문구
@@ -181,7 +181,7 @@ export async function insertTags(page: Page, tags: string[], keywords: string[])
 
   // Fallback: 본문 하단에 태그 텍스트로 입력
   try {
-    await fl.locator('.se-section-text').last().click();
+    await focusTextEnd(page);
     await page.waitForTimeout(300);
     await page.keyboard.press('Enter');
     await page.keyboard.press('Enter');

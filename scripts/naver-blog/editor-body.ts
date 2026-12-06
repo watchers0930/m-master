@@ -5,7 +5,7 @@ import * as path from 'path';
 import type { Page } from 'playwright';
 import {
   applyHeadingStyle, typeWithFormatting, typeBlockquote, setTextColor, typeTableBlock, extractTags,
-  MOD_KEY, COLOR_NORMAL, COLOR_HEADING,
+  MOD_KEY, COLOR_NORMAL, COLOR_HEADING, focusTextEnd,
 } from './editor-format';
 
 // ---------------------------------------------------------------------------
@@ -142,7 +142,7 @@ export async function fillBody(
         j++;
       }
       if (needsClickAfterImage) {
-        await fl.locator('.se-section-text').last().click();
+        await focusTextEnd(page);
         await page.waitForTimeout(300);
         needsClickAfterImage = false;
       }
@@ -173,7 +173,7 @@ export async function fillBody(
 
     // 이미지 직후 텍스트 → 새 텍스트 영역 클릭
     if (needsClickAfterImage) {
-      await fl.locator('.se-section-text').last().click();
+      await focusTextEnd(page);
       await page.waitForTimeout(300);
       needsClickAfterImage = false;
     }
@@ -182,7 +182,7 @@ export async function fillBody(
     if (deferredImages.length > 0 && textLineCount >= 3 && !lastWasImage) {
       const img = deferredImages.shift()!;
       await insertImage(page, img.url, img.idx);
-      await fl.locator('.se-section-text').last().click();
+      await focusTextEnd(page);
       await page.waitForTimeout(300);
       // eslint-disable-next-line no-useless-assignment -- 원본 동작 그대로 이동(무해한 중복 대입)
       lastWasImage = false;
@@ -236,7 +236,7 @@ export async function fillBody(
       const img = deferredImages.shift()!;
       await page.keyboard.press('Enter');
       await insertImage(page, img.url, img.idx);
-      await fl.locator('.se-section-text').last().click();
+      await focusTextEnd(page);
       await page.waitForTimeout(300);
       lastWasImage = false;
     }
@@ -245,7 +245,7 @@ export async function fillBody(
   // 남은 지연 이미지 모두 삽입
   for (const img of deferredImages) {
     if (needsClickAfterImage) {
-      await fl.locator('.se-section-text').last().click();
+      await focusTextEnd(page);
       await page.waitForTimeout(300);
     }
     await insertImage(page, img.url, img.idx);

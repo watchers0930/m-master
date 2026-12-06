@@ -144,3 +144,12 @@ test('로그인 버튼은 12-06 개편된 화면(보이는 #loginBtn_column·#lo
   assert.ok(!/log\\\\\.login\[type="submit"\]'\)\.click/.test(src), '옛 선택자 단독 클릭 제거');
   assert.match(src, /#loginStay/, '로그인 상태 유지');
 });
+
+test('본문 끝 커서는 focusTextEnd 한 곳에서만 잡는다(가운데 클릭으로 문장 중간 입력, 12-06 dry-run 실측)', () => {
+  for (const f of ['../editor.ts', '../editor-body.ts']) {
+    const src = fs.readFileSync(path.resolve(__dirname, f), 'utf8');
+    assert.ok(!/\.se-section-text'\)\.last\(\)\.click\(\)/.test(src), `${f}: 마지막 텍스트 영역을 직접 클릭하지 않는다`);
+  }
+  const fmt = fs.readFileSync(path.resolve(__dirname, '../editor-format.ts'), 'utf8');
+  assert.match(fmt, /export async function focusTextEnd[\s\S]*?\.last\(\)\.click\(\)[\s\S]*?Meta\+ArrowDown/);
+});

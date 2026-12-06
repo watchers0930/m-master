@@ -28,6 +28,16 @@ export async function applyHeadingStyle(page: Page, level: 2 | 3): Promise<boole
 // ---------------------------------------------------------------------------
 export const MOD_KEY = process.platform === 'darwin' ? 'Meta' : 'Control';
 
+/**
+ * 마지막 텍스트 영역을 누르고 커서를 문서 끝으로 보낸다. 요소 클릭은 가운데를 눌러 여러 줄 문단이면 커서가 문장 중간에 놓인다
+ * — 12-06 dry-run 실측: 해시태그가 "챙겨드|립니다" 사이에 끼어들고 구분선이 맨 아래로 감. 빈 칸에서는 이동해도 그대로다.
+ */
+export async function focusTextEnd(page: Page): Promise<void> {
+  await page.frameLocator('iframe[name="mainFrame"]').locator('.se-section-text').last().click();
+  await page.waitForTimeout(150);
+  await page.keyboard.press(process.platform === 'darwin' ? 'Meta+ArrowDown' : 'Control+End');
+}
+
 export async function typeWithFormatting(page: Page, text: string): Promise<void> {
   // **bold**와 *italic* 구간 분리
   const parts = text.split(/(\*\*[^*]+?\*\*|\*[^*]+?\*)/g);
