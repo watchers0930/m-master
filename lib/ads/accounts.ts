@@ -130,7 +130,12 @@ export async function selectChannel(ownerId: string, accountId: string, channelI
     where: { id: row.id, ownerId, status: "active", businessChannelId: row.businessChannelId },
     data: { businessChannelId: id, ...(row.businessChannelId !== id ? { trackingCheck: Prisma.DbNull } : {}) },
   });
-  if (count === 0) throw notConnected();
+  if (count === 0) {
+    // 같은 채널을 연달아 누른 경우(두 번째 요청이 옛 값으로 조건 불일치)는 이미 원하는 상태라 성공으로 본다(독립 검토 LOW).
+    const now = await prisma.adAccount.findFirst({ where: { id: row.id, ownerId }, select: { status: true, businessChannelId: true } });
+    if (now?.status === "active" && now.businessChannelId === id) return accountDTO(ownerId, row.id);
+    throw notConnected();
+  }
   return accountDTO(ownerId, row.id);
 }
 

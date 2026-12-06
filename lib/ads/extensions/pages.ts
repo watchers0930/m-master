@@ -54,7 +54,9 @@ async function getSameHost(url: string, host: string, fetchImpl: Fetch): Promise
     await res.body?.cancel().catch(() => {}); // 리다이렉트 본문 오류가 전체를 깨지 않게(codex MED 2차)
     let next: URL;
     try { next = new URL(location, current); } catch { return null; }
-    if (next.protocol !== "https:" || next.hostname.toLowerCase() !== host || (next.port && next.port !== "443") || next.username || next.password) return null;
+    // https 로 올리는 것과, http 로 시작했다면 같은 호스트 http(80) 안의 이동도 따라간다(독립 검토 LOW). 주소 검사는 연결 순간(safe-fetch).
+    const okScheme = next.protocol === "https:" ? (!next.port || next.port === "443") : next.protocol === "http:" && first.protocol === "http:" && (!next.port || next.port === "80");
+    if (!okScheme || next.hostname.toLowerCase() !== host || next.username || next.password) return null;
     current = next.toString();
   }
   return null;

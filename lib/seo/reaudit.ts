@@ -18,6 +18,7 @@ const DOMAIN_SCAN_LIMIT = 500;
 const ADVANCE_LIMIT = 10;
 const ADVANCE_PASSES = 6;
 const HARD_CEILING_MS = 270_000;
+const START_BUDGET_MS = 130_000;
 const PASS_BUDGET_MS = 90_000;
 
 export async function getReauditDays(ownerId: string): Promise<ReauditDays | null> {
@@ -49,7 +50,7 @@ export function reauditInput(domainId: string, frozen: unknown, day: string): Ru
 
 async function startDue(now: Date, deadline: number) {
   const day = now.toISOString().slice(0, 10);
-  const owners = await prisma.setting.findMany({ where: { seoReauditDays: { in: [...REAUDIT_DAYS] } }, select: { ownerId: true, seoReauditDays: true }, take: OWNER_LIMIT });
+  const owners = await prisma.setting.findMany({ where: { seoReauditDays: { in: [...REAUDIT_DAYS] } }, select: { ownerId: true, seoReauditDays: true }, orderBy: { ownerId: "asc" }, take: OWNER_LIMIT });
   const started: string[] = [], skipped: Record<string, number> = {};
   const skip = (why: string) => { skipped[why] = (skipped[why] ?? 0) + 1; };
   for (const o of owners) {
@@ -65,7 +66,14 @@ async function startDue(now: Date, deadline: number) {
       if (!last) { skip("no_template"); continue; } // 한 번도 진단하지 않은 도메인은 사람이 먼저 돌린다
       if (now.getTime() - last.createdAt.getTime() < (o.seoReauditDays as number) * 864e5) { skip("not_due"); continue; }
       try {
-        const r = await runAudit(o.ownerId, reauditInput(d.id, last.frozenConfig, day), last.scope as AuditScope);
+        const input = reauditInput(d.id, last.frozenConfig, day);
+        // 고른 순위 키워드가 그사이 지워졌으면 남은 것만 쓴다 — 하나라도 없으면 진단 전체가 거절돼 정기 재진단이 영영 멈췄다(독립 검토 MED).
+        if (input.keywordIds) {
+          const alive = new Set((await prisma.seoKeyword.findMany({ where: { id: { in: input.keywordIds }, domainId: d.id }, select: { id: true } })).map((k) => k.id));
+          const kept = input.keywordIds.filter((id) => alive.has(id));
+          if (kept.length) input.keywordIds = kept; else delete input.keywordIds;
+        }
+        const r = await runAudit(o.ownerId, input, last.scope as AuditScope);
         if (!r.reused) started.push(r.data.id);
       } catch {
         skip("refused"); // 월 한도·예산·간격·공개 호스트 확인 실패 — 다음 실행에서 다시 본다
@@ -78,7 +86,7 @@ async function startDue(now: Date, deadline: number) {
 /** 정기 재진단으로 만든 진행 중 진단만 유료 제출까지 이어 간다(사람이 화면을 연 것과 같은 processAudit). */
 async function advanceScheduled(deadline: number) {
   // 지금도 주기를 켜 둔 소유자만 — '끔'으로 바꾸면 크론은 새 유료 제출을 멈춘다(이미 낸 작업 결과 수거는 resume-batch 가 계속, codex 5차 HIGH).
-  const enabled = (await prisma.setting.findMany({ where: { seoReauditDays: { in: [...REAUDIT_DAYS] } }, select: { ownerId: true }, take: OWNER_LIMIT })).map((s) => s.ownerId);
+  const enabled = (await prisma.setting.findMany({ where: { seoReauditDays: { in: [...REAUDIT_DAYS] } }, select: { ownerId: true }, orderBy: { ownerId: "asc" }, take: OWNER_LIMIT })).map((s) => s.ownerId);
   if (!enabled.length) return { advanced: 0, passes: 0, errors: 0 };
   const audits = await prisma.seoAudit.findMany({
     where: { status: "pending", frozenConfig: { path: ["trigger"], equals: "schedule" }, domain: { ownerId: { in: enabled } } },
@@ -105,8 +113,9 @@ async function advanceScheduled(deadline: number) {
 }
 
 export async function runScheduledReaudits(now: Date = new Date()) {
-  const deadline = Date.now() + HARD_CEILING_MS;
-  const start = await startDue(now, deadline);
-  const advance = await advanceScheduled(deadline);
+  const begun = Date.now();
+  // 시작은 앞쪽 절반 시간만 쓴다 — 시작이 예산을 다 써서 이어 가기가 0회 도는 일이 없게(독립 검토 MED).
+  const start = await startDue(now, begun + START_BUDGET_MS);
+  const advance = await advanceScheduled(begun + HARD_CEILING_MS);
   return { ...start, ...advance };
 }

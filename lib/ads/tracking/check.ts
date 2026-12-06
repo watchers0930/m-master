@@ -51,12 +51,13 @@ export function classifyTrackingHtml(html: string, wcsKey: string): { status: Tr
   const live = scriptParts(stripComments(html));
   const hasScript = live.includes(WCS_SCRIPT_HOST);
   // 숫자가 섞인, 따옴표로 둘러싼 s_ 토큰만 공통키 후보(코드·JSON 안의 문자열 값). 판정은 전체 목록으로 하고, 저장 목록만 자른다.
-  const all = [...new Set([...live.matchAll(/["'\\](s_[A-Za-z0-9]{8,40})\\?["']/g)].map((m) => m[1]))].filter((k) => /\d/.test(k));
+  const all = [...new Set([...live.matchAll(/["'`\\](s_[A-Za-z0-9]{8,40})\\*["'`]/g)].map((m) => m[1]))].filter((k) => /\d/.test(k));
   const foundKeys = all.includes(wcsKey) ? [wcsKey, ...all.filter((k) => k !== wcsKey)].slice(0, MAX_KEYS) : all.slice(0, MAX_KEYS);
   if (hasScript && all.includes(wcsKey)) return { status: "installed", foundKeys };
   if (hasScript && all.length > 0) return { status: "mismatch", foundKeys };
   if (hasScript) return { status: "script_only", foundKeys };
-  if (/googletagmanager\.com\/gtm\.js|googletagmanager\.com\/gtag\/js/.test(live)) return { status: "via_gtm", foundKeys };
+  // 태그 관리자 컨테이너(gtm.js)만 — gtag.js(구글 애널리틱스)는 네이버 스크립트를 실을 수 없다(독립 검토 MED).
+  if (/googletagmanager\.com\/gtm\.js/.test(live)) return { status: "via_gtm", foundKeys };
   return { status: "missing", foundKeys };
 }
 
