@@ -1,0 +1,89 @@
+{
+ "tasks": [
+  {
+   "id": "t-aimode",
+   "result": [
+    {
+     "keyword": "전세사기 예방하려면 계약 전에 무엇을 확인해야 하나요",
+     "type": "ai_mode",
+     "items": [
+      {
+       "type": "ai_overview",
+       "markdown": "전세사기를 예방하려면  [강조 표시 시작] 계약 전 **등기부등본, 주택 시세와 선순위 권리관계, 임대인의 세금 체납 여부, 위반건축물 및 전세보증보험 가입 가능 여부** [강조 표시 끝] 를 반드시 직접 확인해야 합니다.⁠서울주거포털  +1[[1]](https://housing.seoul.go.kr/design/theme/housing/images/sub",
+       "items": [
+        {
+         "type": "ai_overview_element",
+         "position": "left",
+         "title": null,
+         "text": "전세사기를 예방하려면  [강조 표시 시작] 계약 전 등기부등본, 주택 시세와 선순위 권리관계, 임대인의 세금 체납 여부, 위반건축물 및 전세보증보험 가입 가능 여부 [강조 표시 끝] 를 반드시 직접 확인해야 합니다.",
+         "markdown": "전세사기를 예방하려면  [강조 표시 시작] 계약 전 **등기부등본, 주택 시세와 선순위 권리관계, 임대인의 세금 체납 여부, 위반건축물 및 전세보증보험 가입 가능 여부** [강조 표시 끝] 를 반드시 직접 확인해야 합니다.⁠서울주거포털  +1[[1]](https://housing.seoul.go.kr/design/theme/housing/images/sub/sh05_070100/%EC%A0%84%EC%84%B8%20%EA%B3%84%EC%95%BD.%20%EB%91%90%EB%A0%B5%EC%A7%80%20%EC%95%8A%EC%95%84%EC%9A%94%20%EC%A0%84%EC%84%B8%20%EC%82%AC%EA%B8%B0%20%EC%98%88%EB%B0%A9%20A%20to%20Z.pdf)[[2]](https://job.gg.go.kr/thema/exprcDtl.do?seq=5798&cntntsSeCd=02&shareUsr=)",
+         "links": null,
+         "images": null,
+         "references": [
+          {
+           "type": "ai_overview_reference",
+           "position": "left",
+           "source": "서울주거포털",
+           "domain": "housing.seoul.go.kr",
+           "url": "https://housing.seoul.go.kr/design/theme/housing/images/sub/sh05_070100/%EC%A0%84%EC%84%B8%20%EA%B3%84%EC%95%BD.%20%EB%91%90%EB%A0%B5%EC%A7%80%20%EC%95%8A%EC%95%84%EC%9A%94%20%EC%A0%84%EC%84%B8%20%EC%82%AC%EA%B8%B0%20%EC%98%88%EB%B0%A9%20A%20to%20Z.pdf",
+           "title": "전세 계약, 두렵지 않아요 전세 사기 예방 A to Z_0922_1",
+           "text": "계약 전 시세·전세가율(70% 이하)·등기부등본(갑구 … 전 등기부 재확인 및 국세·지방세 체납 조회, 전입..."
+          },
+          {
+           "type": "ai_overview_reference",
+           "position": "left",
+           "source": "경기도일자리포털 잡아바",
+           "domain": "job.gg.go.kr",
+           "url": "https://job.gg.go.kr/thema/exprcDtl.do?seq=5798&cntntsSeCd=02&shareUsr=",
+           "title": "전세사기 예방 보증금 지키는 6가지 체크리스트! 전·월세 계약 전 필수 확인! | 잡아바 잡학사전",
+           "text": "전월세 계약 전 확인사항: 전세(전세금 일괄 맡김, 만료 시 돌려받음), 월세, 반전세 구분; 주택 시세·적..."
+          }
+         ]
+        },
+        {
+         "type": "ai_overview_element",
+         "position": "left",
+         "title": null,
+         "text": "구체적으로 아래의 5가지 핵심 항목을 꼼꼼히 체크하세요.",
+         "markdown": "구체적으로 아래의 5가지 핵심 항목을 꼼꼼히 체크하세요.",
+         "links": null,
+         "images": null,
+         "references": []
+        }
+       ],
+       "references": [
+        {
+         "type": "ai_overview_reference",
+         "position": "right",
+         "source": "서울주거포털",
+         "domain": "housing.seoul.go.kr",
+         "url": "https://housing.seoul.go.kr/design/theme/housing/images/sub/sh05_070100/%EC%A0%84%EC%84%B8%20%EA%B3%84%EC%95%BD.%20%EB%91%90%EB%A0%B5%EC%A7%80%20%EC%95%8A%EC%95%84%EC%9A%94%20%EC%A0%84%EC%84%B8%20%EC%82%AC%EA%B8%B0%20%EC%98%88%EB%B0%A9%20A%20to%20Z.pdf",
+         "title": "전세 계약, 두렵지 않아요 전세 사기 예방 A to Z_0922_1",
+         "text": "계약 전 시세·전세가율(70% 이하)·등기부등본(갑구 …"
+        },
+        {
+         "type": "ai_overview_reference",
+         "position": "right",
+         "source": "경기도일자리포털 잡아바",
+         "domain": "job.gg.go.kr",
+         "url": "https://job.gg.go.kr/thema/exprcDtl.do?seq=5798&cntntsSeCd=02&shareUsr=",
+         "title": "전세사기 예방 보증금 지키는 6가지 체크리스트! 전·월세 계약 전 필수 확인! | 잡아바 잡학사전",
+         "text": "전월세 계약 전 확인사항: 전세(전세금 일괄 맡김, 만료 시 돌려받음), 월세, 반전세 구분; 주택 시세·적정 보증금(보증금+근저당권이"
+        },
+        {
+         "type": "ai_overview_reference",
+         "position": "right",
+         "source": "Naver Blog",
+         "domain": "blog.naver.com",
+         "url": "https://blog.naver.com/mltmkr/224013578396?viewType=pc",
+         "title": "전세사기 예방! \"전·월세 계약 때 필수 확인 사항\" 시민들의 답변은?",
+         "text": "전세보증금반환보증 가입. 하는 보증금을. 이 보험은 세입자의 보증금을 지켜주고,. 전세사기 위험을 최소화하는 중요한 장치가 됩니다."
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

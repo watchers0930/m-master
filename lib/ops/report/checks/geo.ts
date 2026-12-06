@@ -10,7 +10,7 @@ import { type CheckContext, type CheckResult } from "../types";
 
 export const GEO_GAP_DAYS = { daily: 2, weekly: 8 } as const;
 const ENGINE_KO: Record<string, string> = {
-  chatgpt: "ChatGPT", ai_overviews: "AI 개요", perplexity: "Perplexity", gemini: "Gemini", naver_ai_briefing: "네이버 AI 브리핑",
+  chatgpt: "ChatGPT", ai_overviews: "AI 개요", google_ai_mode: "구글 AI 모드", perplexity: "Perplexity", gemini: "Gemini", naver_ai_briefing: "네이버 AI 브리핑",
 };
 type Row = { engine: string; pairs: number; stale: number; never: number; ok: number; no_result: number; failed: number; top_reason: string | null };
 

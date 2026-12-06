@@ -12,6 +12,7 @@ export function engineRequest(id: EngineId, query: string, market: Market) {
     case "chatgpt":
     case "gemini":
     case "ai_overviews":
+    case "google_ai_mode":
       return {
         keyword: query,
         location_code: location.location_code,

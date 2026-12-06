@@ -68,7 +68,8 @@ export function normalizeVendor(
     }
   };
   for (const result of nodes(response.tasks?.[0]?.result)) {
-    if (engine === "ai_overviews") {
+    // AI Mode 응답도 같은 ai_overview 항목으로 온다(12-06 실측: serp/google/ai_mode, ko-KR).
+    if (engine === "ai_overviews" || engine === "google_ai_mode") {
       const aio = nodes(result.items).filter(
         (item) => item.type === "ai_overview",
       );

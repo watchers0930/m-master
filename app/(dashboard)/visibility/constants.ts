@@ -8,11 +8,12 @@ import type { EngineId, Market, Frequency, SnapshotStatus } from '@/types/visibi
 export const DEFAULT_MARKET: Market = 'ko-KR';
 
 /** 전체 엔진(필터 표시용). 시장별 실제 지원 범위는 서버 MARKET_ENGINES — 네이버 AI 브리핑은 ko-KR 전용. */
-export const ALL_ENGINES: EngineId[] = ['chatgpt', 'ai_overviews', 'perplexity', 'gemini', 'naver_ai_briefing'];
+export const ALL_ENGINES: EngineId[] = ['chatgpt', 'ai_overviews', 'google_ai_mode', 'perplexity', 'gemini', 'naver_ai_briefing'];
 
 export const ENGINE_LABELS: Record<EngineId, string> = {
   chatgpt: 'ChatGPT',
   ai_overviews: 'AI Overviews',
+  google_ai_mode: '구글 AI 모드',
   perplexity: 'Perplexity',
   gemini: 'Gemini',
   naver_ai_briefing: '네이버 AI 브리핑',
@@ -22,6 +23,7 @@ export const ENGINE_LABELS: Record<EngineId, string> = {
 export const ENGINE_COLORS: Record<EngineId, string> = {
   chatgpt: '#1b356f',
   ai_overviews: '#2a7d5f',
+  google_ai_mode: '#0f766e',
   perplexity: '#6f8fd0',
   gemini: '#b45309',
   naver_ai_briefing: '#03a94d',

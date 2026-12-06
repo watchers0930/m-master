@@ -3,6 +3,7 @@ export { MARKETS, DEFAULT_MARKET } from "@/types/visibility";
 export const ENGINE_IDS: EngineId[] = [
   "chatgpt",
   "ai_overviews",
+  "google_ai_mode",
   "perplexity",
   "gemini",
   "naver_ai_briefing",
