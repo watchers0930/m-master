@@ -13,6 +13,18 @@ const HARD_CEILING_MS = 270_000;
 // ⚠️ 절대 보장은 아니다(하위 호출에 deadline 미전파) — 초과 시 Vercel이 종료하나 각 태스크는
 //    트랜잭션 커밋돼 유실 없고, 미마감 감사는 다음 실행이 복구한다.
 const PASS_BUDGET_MS = 90_000;
+// 한 번에 살펴볼 진행 중 감사 상한(정렬 전). 이보다 많아지면 생성 순 앞쪽만 회전한다.
+const CANDIDATE_CAP = 200;
+
+/**
+ * 6-9: 생성 순(createdAt)으로 limit 개만 고르면, 벤더가 오래 끝내지 않는 앞쪽 감사가 매번 자리를 차지해
+ * 뒤 감사 수거가 밀렸다. 활성 작업을 가장 오래 손대지 않은 감사부터 고른다 — 처리하면 작업 updatedAt 이
+ * 갱신돼 다음 실행에서 뒤로 간다(회전). 활성 작업이 없는 고아(마감만 남음)는 맨 앞.
+ */
+export function pickRotation<T extends { createdAt: Date; tasks: { updatedAt: Date }[] }>(rows: T[], limit: number): T[] {
+  const key = (r: T) => r.tasks[0]?.updatedAt.getTime() ?? Number.NEGATIVE_INFINITY;
+  return [...rows].sort((a, b) => key(a) - key(b) || a.createdAt.getTime() - b.createdAt.getTime()).slice(0, limit);
+}
 
 /** 이미 제출돼(vendorTaskId 존재) 과금 없이 수거 가능한, 리스 만료된 태스크 수. */
 function collectableCount(auditId: string) {
@@ -49,9 +61,8 @@ function settledCount(auditId: string) {
  * - 모든 태스크가 종결됐는데 status만 pending인 감사(마감 트랜잭션 실패 등 고아 상태)는
  *   candidate 0으로 processAudit→synthesize가 상태를 마감시킨다.
  *
- * ⚠️ 한계: 감사/태스크 선택이 createdAt ASC라, 벤더가 영구 미완료인 오래된 건이 limit 슬롯을
- *   계속 점유하면 다른 건 수거가 지연될 수 있다(현 규모 1~2건에선 미발생). 확장 시 nextAttemptAt
- *   백오프 도입 필요. 자세한 설계는 메모리 [[minteq-vee3-merge]] 참조.
+ * 감사 선택은 pickRotation(가장 오래 손대지 않은 감사부터)이라 오래 안 끝나는 감사가 자리를 독점하지 않는다.
+ * ⚠️ 한계: 진행 중 감사가 CANDIDATE_CAP(200)을 넘으면 생성 순 앞쪽 200개 안에서만 회전한다.
  */
 export async function resumeBatch(input: { limit: number; passes: number }) {
   const start = Date.now();
@@ -88,10 +99,14 @@ export async function resumeBatch(input: { limit: number; passes: number }) {
         },
       ],
     },
-    select: { id: true, frozenConfig: true, domain: { select: { ownerId: true } } },
+    select: {
+      id: true, frozenConfig: true, createdAt: true, domain: { select: { ownerId: true } },
+      // 회전 기준: 활성 작업 중 가장 오래 손대지 않은 시각(claim·수거마다 updatedAt 이 갱신된다).
+      tasks: { where: { status: { in: [...ACTIVE] } }, select: { updatedAt: true }, orderBy: { updatedAt: "asc" }, take: 1 },
+    },
     orderBy: { createdAt: "asc" },
-    take: input.limit,
-  });
+    take: CANDIDATE_CAP,
+  }).then((rows) => pickRotation(rows, input.limit));
 
   const processed: {
     auditId: string;
