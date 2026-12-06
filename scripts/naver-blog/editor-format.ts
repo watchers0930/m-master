@@ -33,9 +33,13 @@ export const MOD_KEY = process.platform === 'darwin' ? 'Meta' : 'Control';
  * — 12-06 dry-run 실측: 해시태그가 "챙겨드|립니다" 사이에 끼어들고 구분선이 맨 아래로 감. 빈 칸에서는 이동해도 그대로다.
  */
 export async function focusTextEnd(page: Page): Promise<void> {
-  await page.frameLocator('iframe[name="mainFrame"]').locator('.se-section-text').last().click();
+  // 오른쪽 아래 끝을 누른다 — 마지막 줄 끝에 커서가 놓인다. 키보드 문서 끝 이동(Cmd+↓)은 이 에디터가 처리하지 않았다(12-06 2차 dry-run).
+  const section = page.frameLocator('iframe[name="mainFrame"]').locator('.se-section-text').last();
+  const box = await section.boundingBox();
+  if (box) await section.click({ position: { x: Math.max(1, box.width - 2), y: Math.max(1, box.height - 2) } });
+  else await section.click();
   await page.waitForTimeout(150);
-  await page.keyboard.press(process.platform === 'darwin' ? 'Meta+ArrowDown' : 'Control+End');
+  await page.keyboard.press('End');
 }
 
 export async function typeWithFormatting(page: Page, text: string): Promise<void> {

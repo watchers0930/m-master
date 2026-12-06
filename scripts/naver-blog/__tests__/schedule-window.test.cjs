@@ -151,5 +151,5 @@ test('본문 끝 커서는 focusTextEnd 한 곳에서만 잡는다(가운데 클
     assert.ok(!/\.se-section-text'\)\.last\(\)\.click\(\)/.test(src), `${f}: 마지막 텍스트 영역을 직접 클릭하지 않는다`);
   }
   const fmt = fs.readFileSync(path.resolve(__dirname, '../editor-format.ts'), 'utf8');
-  assert.match(fmt, /export async function focusTextEnd[\s\S]*?\.last\(\)\.click\(\)[\s\S]*?Meta\+ArrowDown/);
+  assert.match(fmt, /export async function focusTextEnd[\s\S]*?position: \{ x: Math\.max\(1, box\.width - 2\), y: Math\.max\(1, box\.height - 2\) \}[\s\S]*?press\('End'\)/);
 });

@@ -5,7 +5,7 @@
 //   publishClicked  — 최종 "발행" 클릭을 시도했는지. 이후 실패는 "게시됐을 수도 있음(unknown)"으로 보고해야 한다.
 import type { Page } from 'playwright';
 import { DRY_RUN } from './config';
-import { takeScreenshot } from './screenshot';
+import { takeScreenshot, takeScrollScreenshots } from './screenshot';
 import { dismissDraftRecoveryPopup, fillTitle, insertVestraFooter, insertTags } from './editor';
 import { fillBody } from './editor-body';
 import type { PendingItem } from './api-client';
@@ -46,7 +46,7 @@ async function clickPublish(page: Page, hooks: PublishHooks, progress: PublishPr
 
   if (DRY_RUN) {
     console.log('[dry-run] 발행 버튼 클릭 스킵');
-    await takeScreenshot(page, 'dry-run-before-publish');
+    await takeScrollScreenshots(page, 'dry-run-before-publish');
     return null;
   }
 
