@@ -31,6 +31,7 @@ test('빈 새 글 판정 — 12-06 실측 스냅샷(구성요소 허용 목록)'
   assert.equal(isEmptyEditor({ title: null, paragraphs: [], kinds: [] }), false, '제목 영역을 못 읽음 = 확인 불가');
   assert.equal(isEmptyEditor({ title: '', paragraphs: [''], kinds: ['?', 'text'] }), false, '종류를 모르면 비어 있다고 보지 않음');
   assert.equal(isEmptyEditor({ title: '', paragraphs: ['|'], kinds: NEW }), false, "본문이 '|' 하나여도 비어 있지 않음(codex 4차 LOW)");
+  assert.equal(isEmptyEditor({ title: '', paragraphs: [], kinds: NEW }), false, '문단을 하나도 못 읽음 = 확인 불가(codex 5차 LOW)');
 });
 
 test('게시 흐름: 팝업 처리 → 빈 에디터 확인 → 제목 입력 순서(배선 회귀)', () => {

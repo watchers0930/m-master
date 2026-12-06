@@ -11,8 +11,10 @@ import type { AuditScope, SeoEngine } from "@/types/seo";
 export const REAUDIT_DAYS = [7, 14, 30] as const;
 export type ReauditDays = (typeof REAUDIT_DAYS)[number];
 const TEMPLATE_SCOPES: AuditScope[] = ["full", "research"];
+/** 기준이 될 수 있는 진단 상태 — 실패한 진단 설정으로 유료 재진단을 시작하지 않는다(codex 5차 MED). */
+const TEMPLATE_STATUSES = ["completed", "partial"];
 const OWNER_LIMIT = 100;
-const DOMAIN_LIMIT = 20;
+const DOMAIN_SCAN_LIMIT = 500;
 const ADVANCE_LIMIT = 10;
 const ADVANCE_PASSES = 6;
 const HARD_CEILING_MS = 270_000;
@@ -29,8 +31,8 @@ export async function setReauditDays(ownerId: string, days: ReauditDays | null):
   return days;
 }
 
-type Frozen = { mode?: "instant" | "crawl"; paths?: string[]; engines?: SeoEngine[]; keywords?: string[] };
-/** 직전 진단 설정에서 다시 돌릴 입력만 고른다(고른 키워드 id·내부 상태는 넘기지 않는다). */
+type Frozen = { mode?: "instant" | "crawl"; paths?: string[]; engines?: SeoEngine[]; keywords?: string[]; keywordIds?: string[] };
+/** 직전 진단 설정에서 다시 돌릴 입력만 고른다(내부 상태는 넘기지 않는다). 사람이 고른 순위 키워드(keywordIds)는 그대로 — 빼면 자동 순위로 바뀐다(codex 5차 MED). */
 export function reauditInput(domainId: string, frozen: unknown, day: string): RunInput {
   const f = (frozen && typeof frozen === "object" ? frozen : {}) as Frozen;
   return {
@@ -40,6 +42,7 @@ export function reauditInput(domainId: string, frozen: unknown, day: string): Ru
     ...(Array.isArray(f.paths) && f.paths.length ? { paths: f.paths } : {}),
     ...(Array.isArray(f.engines) && f.engines.length ? { engines: f.engines } : {}),
     ...(Array.isArray(f.keywords) && f.keywords.length ? { keywords: f.keywords } : {}),
+    ...(Array.isArray(f.keywordIds) && f.keywordIds.length ? { keywordIds: f.keywordIds } : {}),
     trigger: "schedule",
   };
 }
@@ -50,12 +53,13 @@ async function startDue(now: Date, deadline: number) {
   const started: string[] = [], skipped: Record<string, number> = {};
   const skip = (why: string) => { skipped[why] = (skipped[why] ?? 0) + 1; };
   for (const o of owners) {
-    const domains = await prisma.domain.findMany({ where: { ownerId: o.ownerId }, select: { id: true }, orderBy: { createdAt: "asc" }, take: DOMAIN_LIMIT });
+    // 앞 20개만 보면 21번째 도메인이 영영 빠졌다(codex 5차 MED) — 소유자 도메인 전체를 보고, 시간 예산이 끊는다.
+    const domains = await prisma.domain.findMany({ where: { ownerId: o.ownerId }, select: { id: true }, orderBy: { createdAt: "asc" }, take: DOMAIN_SCAN_LIMIT });
     for (const d of domains) {
       if (Date.now() + PASS_BUDGET_MS >= deadline) { skip("time"); continue; }
       if (await prisma.seoAudit.count({ where: { domainId: d.id, status: "pending" } })) { skip("pending"); continue; }
       const last = await prisma.seoAudit.findFirst({
-        where: { domainId: d.id, scope: { in: TEMPLATE_SCOPES } },
+        where: { domainId: d.id, scope: { in: TEMPLATE_SCOPES }, status: { in: TEMPLATE_STATUSES } },
         orderBy: { createdAt: "desc" }, select: { createdAt: true, status: true, scope: true, frozenConfig: true },
       });
       if (!last) { skip("no_template"); continue; } // 한 번도 진단하지 않은 도메인은 사람이 먼저 돌린다
@@ -73,8 +77,11 @@ async function startDue(now: Date, deadline: number) {
 
 /** 정기 재진단으로 만든 진행 중 진단만 유료 제출까지 이어 간다(사람이 화면을 연 것과 같은 processAudit). */
 async function advanceScheduled(deadline: number) {
+  // 지금도 주기를 켜 둔 소유자만 — '끔'으로 바꾸면 크론은 새 유료 제출을 멈춘다(이미 낸 작업 결과 수거는 resume-batch 가 계속, codex 5차 HIGH).
+  const enabled = (await prisma.setting.findMany({ where: { seoReauditDays: { in: [...REAUDIT_DAYS] } }, select: { ownerId: true }, take: OWNER_LIMIT })).map((s) => s.ownerId);
+  if (!enabled.length) return { advanced: 0, passes: 0, errors: 0 };
   const audits = await prisma.seoAudit.findMany({
-    where: { status: "pending", frozenConfig: { path: ["trigger"], equals: "schedule" } },
+    where: { status: "pending", frozenConfig: { path: ["trigger"], equals: "schedule" }, domain: { ownerId: { in: enabled } } },
     select: { id: true, domain: { select: { ownerId: true } } },
     orderBy: [{ resumeAttemptedAt: { sort: "asc", nulls: "first" } }, { createdAt: "asc" }],
     take: ADVANCE_LIMIT,
@@ -86,12 +93,12 @@ async function advanceScheduled(deadline: number) {
         await prisma.seoAudit.update({ where: { id: a.id }, data: { resumeAttemptedAt: new Date() } });
         await processAudit(a.domain.ownerId, a.id);
         passes++;
+        const left = await prisma.seoAudit.findUnique({ where: { id: a.id }, select: { status: true } });
+        if (left?.status !== "pending") break;
       } catch {
-        errors++; // 예산 초과·벤더 대기 등 — 다음 실행에서 다시
+        errors++; // 예산 초과·벤더 대기·조회 오류 — 이 감사만 멈추고 다음 감사로(codex 5차 MED)
         break;
       }
-      const left = await prisma.seoAudit.findUnique({ where: { id: a.id }, select: { status: true } });
-      if (left?.status !== "pending") break;
     }
   }
   return { advanced: audits.length, passes, errors };

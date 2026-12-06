@@ -5,6 +5,7 @@
 // - deadLinks: 각 주소를 GET(리다이렉트는 같은 호스트 안에서 최대 3번)해 최종 200이 아니면 죽은 링크. 등록 직전에 부른다.
 // 요청 대상은 늘 랜딩 호스트로 제한된다(입력 주소는 rules.ts가 같은 호스트만 통과시킨다 — 다른 호스트로 리다이렉트되면 죽은 링크).
 import { isPublicHost } from "@/lib/net/public-host";
+import { safeFetch } from "@/lib/net/safe-fetch";
 
 export type SitePage = { url: string; title: string | null };
 type Fetch = typeof fetch;
@@ -37,7 +38,8 @@ async function getSameHost(url: string, host: string, fetchImpl: Fetch): Promise
   // 리다이렉트는 같은 호스트만 따라가므로 이 한 번의 확인이 전 구간에 적용된다(codex 4차 HIGH — 첫 요청 SSRF). SEO 진단과 같은 검사(lib/net/public-host.ts).
   let first: URL;
   try { first = new URL(url); } catch { return null; }
-  if (first.protocol !== "https:" || first.hostname.toLowerCase() !== host || (first.port && first.port !== "443") || first.username || first.password) return null;
+  // http 랜딩도 읽는다(80·443 기본 포트만) — 주소 검사는 연결 순간(safe-fetch)이 맡는다(codex 5차 MED).
+  if ((first.protocol !== "https:" && first.protocol !== "http:") || first.hostname.toLowerCase() !== host || (first.port && first.port !== "443" && first.port !== "80") || first.username || first.password) return null;
   if (!(await isPublicHost(host))) return null;
   let current = url;
   for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
@@ -89,7 +91,7 @@ function locsOf(xml: string, host: string): URL[] {
   return out;
 }
 
-export async function sitePages(host: string, fetchImpl: Fetch = fetch): Promise<SitePage[]> {
+export async function sitePages(host: string, fetchImpl: Fetch = safeFetch as unknown as Fetch): Promise<SitePage[]> {
   const root = await getText(`https://${host}/sitemap.xml`, host, fetchImpl, MAX_BYTES);
   if (!root) return [];
   // 사이트맵 목록(sitemapindex)이면 하위 사이트맵을 앞에서부터 MAX_CHILD_SITEMAPS개까지 한 단계만 따라간다(더 깊이는 안 감).
@@ -107,7 +109,7 @@ export async function sitePages(host: string, fetchImpl: Fetch = fetch): Promise
 }
 
 /** 최종 200이 아닌 주소 목록(입력 순서). */
-export async function deadLinks(urls: readonly string[], host: string, fetchImpl: Fetch = fetch): Promise<string[]> {
+export async function deadLinks(urls: readonly string[], host: string, fetchImpl: Fetch = safeFetch as unknown as Fetch): Promise<string[]> {
   const ok = await Promise.all(urls.map(async (u) => {
     const res = await getSameHost(u, host, fetchImpl);
     await res?.body?.cancel().catch(() => {});

@@ -45,9 +45,15 @@ export function normalizeVendor(
     }
   };
   const serpAio = engine === "ai_overviews" || engine === "google_ai_mode";
-  /** 링크 문법([글자](주소 "제목"), [[1]](주소))을 걷어 낸다 — 주소는 인용으로, 링크 글자(출처명)는 답변에서 뺀다(codex 3·4차 MED). */
+  /**
+   * 링크 문법을 걷어 낸다 — 주소는 모두 인용으로. 각주형([[1]], [1])은 글자째 빼고, 일반 링크([브랜드](주소))는 글자를 남긴다
+   * (본문에서 링크로 쓴 브랜드 추천이 언급에서 빠지던 회귀, codex 5차 MED). 출처명 오탐의 실제 원인은 상위 요약의 평문이라 그쪽을 쓰지 않는 것으로 막는다.
+   */
   const stripLinks = (s: string) => s
-    .replace(/\[{1,2}[^\]]*\]{1,2}\(\s*([^)\s]+)(?:\s+"[^"]*")?\s*\)/g, (_m, url: string) => { add([{ url }]); return ""; })
+    .replace(/\[{1,2}([^\]]*)\]{1,2}\(\s*([^)\s]+)(?:\s+"[^"]*")?\s*\)/g, (_m, label: string, url: string) => {
+      add([{ url }]);
+      return /^\[?\s*\d+\s*\]?$/.test(label) ? "" : label;
+    })
     .replace(/\s+/g, " ").trim();
   /** text 가 있으면 그것을, 없으면 markdown 을 — 둘 다 링크 문법은 걷어 낸다. */
   const aioText = (node: Node): string => {

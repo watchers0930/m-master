@@ -1,6 +1,7 @@
 // lib/net/public-host.ts — 외부로 요청을 보내기 전 '공개 주소인가' 확인(SSRF 방지). 의존성 없는 순수 모듈.
 // SEO 진단(lib/seo/input.ts publicHost)·광고 랜딩 읽기(lib/ads/extensions/pages.ts)가 같이 쓴다.
-// ⚠️ 한계: 확인 뒤 실제 요청에서 DNS 를 다시 풀므로 DNS 재바인딩은 막지 못한다(기존 SEO 와 같은 수준).
+// 이것은 빠른 사전 거절용이다. 실제 연결 순간의 주소 검사는 lib/net/safe-fetch.ts 가 한다(DNS 재바인딩 대비).
+// ⚠️ SEO 진단(DataForSEO 가 대신 접속)은 우리 서버가 그 호스트에 접속하지 않으므로 사전 확인만으로 충분하다.
 import { lookup } from "node:dns/promises";
 import { isIP, BlockList } from "node:net";
 
@@ -38,7 +39,11 @@ export async function isPublicHost(host: string): Promise<boolean> {
   if (!host.includes(".") || /\.(local|internal|localhost|test|invalid)$/i.test(host)) return false;
   if (isIP(host)) return publicAddress(host);
   try {
-    const addresses = await lookup(host, { all: true });
+    // DNS 가 답하지 않아도 크론이 멈추지 않게 3초 제한(codex 5차 MED).
+    const addresses = await Promise.race([
+      lookup(host, { all: true }),
+      new Promise<never>((_, reject) => setTimeout(() => reject(new Error("lookup_timeout")), 3000)),
+    ]);
     return addresses.length > 0 && addresses.every((a) => publicAddress(a.address));
   } catch {
     return false;

@@ -22,7 +22,8 @@ export interface EditorSnapshot { title: string | null; paragraphs: (string | nu
 export function isEmptyEditor(s: EditorSnapshot): boolean {
   const allowed = s.kinds.length >= 1 && s.kinds.length <= 2 && s.kinds[0] === 'documentTitle' && s.kinds.slice(1).every((k) => k === 'text');
   // 문단을 이어 붙이지 않고 하나씩 본다 — 사용자가 쓴 '|' 를 구분자로 오인해 빈 글로 보던 누락(codex 4차 LOW).
-  return allowed && s.title === '' && s.paragraphs.every((p) => p === '');
+  // 문단을 하나도 못 읽었으면(DOM 변경·렌더링 중) 확인 불가 = 비어 있다고 보지 않는다(codex 5차 LOW).
+  return allowed && s.title === '' && s.paragraphs.length > 0 && s.paragraphs.every((p) => p === '');
 }
 
 /** 에디터 프레임에서 그대로 평가하는 스크립트(문자열 — 번들러가 함수에 이름 도우미를 끼워 넣지 않게). */

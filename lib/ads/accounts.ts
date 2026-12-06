@@ -126,7 +126,8 @@ export async function selectChannel(ownerId: string, accountId: string, channelI
     });
   // 사이트(비즈채널)가 바뀌면 이전 사이트로 본 전환 추적 확인 결과는 지운다(4.5단계, codex 4차 MED).
   const { count } = await prisma.adAccount.updateMany({
-    where: { id: row.id, ownerId, status: "active" },
+    // 읽은 채널 그대로일 때만 — 그사이 다른 요청이 채널을 바꿨으면 '안 바뀜'으로 잘못 보고 옛 결과를 남기지 않게(codex 5차 MED)
+    where: { id: row.id, ownerId, status: "active", businessChannelId: row.businessChannelId },
     data: { businessChannelId: id, ...(row.businessChannelId !== id ? { trackingCheck: Prisma.DbNull } : {}) },
   });
   if (count === 0) throw notConnected();

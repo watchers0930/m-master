@@ -8,6 +8,7 @@ import type { AdAccountDTO } from "@/types/ads";
 import { assertAdsOwner } from "../access";
 import { accountDTO, loadOwnedAccount, withAccountClient, type AdsDeps } from "../account-core";
 import { getText } from "../extensions/pages";
+import { safeFetch } from "@/lib/net/safe-fetch";
 import { hostOf } from "../extensions/rules";
 import { readLandingUrl } from "../landing";
 import { AdsHttpError } from "../http";
@@ -47,7 +48,7 @@ async function checkRow(row: Awaited<ReturnType<typeof loadOwnedAccount>>, deps:
     try {
       url = await withAccountClient(row, deps, (client) => readLandingUrl(client, row.businessChannelId as string));
       const host = hostOf(url);
-      const html = host ? await getText(url, host, deps.fetchPage ?? fetch, MAX_HTML) : null;
+      const html = host ? await getText(url, host, deps.fetchPage ?? (safeFetch as unknown as typeof fetch), MAX_HTML) : null;
       result = html === null
         ? { status: "unreachable", checkedAt, url, foundKeys: [] }
         : { ...classifyTrackingHtml(html, row.wcsKey), checkedAt, url };

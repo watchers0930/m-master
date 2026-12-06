@@ -36,6 +36,4 @@ export const MAX_CONVERSION_TYPES = 10;
 
 /** 공통키(네이버 광고 → 도구 → 전환 추적 관리에 보이는 s_… 값). 공식 문서에 형식이 없어 넉넉히 받는다(⚠️ 12-06 실물 s_125a653948c7). */
 export const WCS_KEY_RE = /^s_[A-Za-z0-9]{8,40}$/;
-/** 페이지 HTML 에서 공통키 후보를 찾는 식(같은 형식, 단어 경계). */
-export const WCS_KEY_IN_TEXT = /\bs_[A-Za-z0-9]{8,40}\b/g;
 export const WCS_SCRIPT_HOST = "wcs.naver.net/wcslog.js";
