@@ -10,6 +10,7 @@
 //  - 서버에는 사유 코드만 보낸다(쿠키·비밀번호·HTML 원문 금지).
 import { WorkerApiError, withRetry, type WorkerApi, type PendingItem, type FailOutcome, type FailReason } from './api-client';
 import type { PublishHooks, PublishOutcome, PublishProgress } from './publish';
+import { PublishCancelled } from './publish';
 
 export class VerifyRejected extends Error {
   constructor(readonly code: string) { super(`verify 거절: ${code}`); this.name = 'VerifyRejected'; }
@@ -104,6 +105,7 @@ async function executeClaim(item: PendingItem, deps: FlowDeps, progress: Publish
   const limitMs = Math.min(deps.deadlineMs, untilNotAfter);
   const limitReason: FailReason = untilNotAfter < deps.deadlineMs ? 'late_schedule' : 'timeout';
   let timer: ReturnType<typeof setTimeout> | undefined;
+  progress.deadlineAt = Date.now() + limitMs; // 타이머가 늦게 돌아도 최종 클릭 직전에 시각으로 막는다(publish.ts assertNotCancelled)
   const deadline = new Promise<'timeout'>(resolve => { timer = setTimeout(() => resolve('timeout'), limitMs); });
   const outcome = await Promise.race([deps.publish(item, hooks, progress), deadline]);
   clearTimeout(timer);
@@ -116,6 +118,11 @@ async function executeClaim(item: PendingItem, deps: FlowDeps, progress: Publish
   }
 
   if (!outcome.success) {
+    // 상한 시각이 지나 최종 클릭 직전에 멈췄다(타이머보다 먼저 도착한 경우) — 시간 상한과 같은 사유로 보고
+    if (outcome.cause instanceof PublishCancelled && !outcome.publishClicked) {
+      progress.cancelled = true;
+      return notPosted(limitReason);
+    }
     if (outcome.cause instanceof VerifyRejected) {
       console.error(`[verify] 게시 직전 거절(${outcome.cause.code}) — 게시하지 않음`);
       return notPosted('not_publishable');

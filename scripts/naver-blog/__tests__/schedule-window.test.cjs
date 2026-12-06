@@ -76,6 +76,31 @@ test('예약 마감은 시간 상한 하나로 합쳐진다: verify·다이얼�
   assert.deepEqual(result, { status: 'not_posted', reason: 'timeout' }, '마감보다 글 상한이 먼저면 timeout');
 });
 
+test('타이머 콜백이 늦게 돌아도(이벤트 루프 지연) 상한 시각이 지나면 최종 클릭이 막힌다(codex 14차 HIGH)', async () => {
+  const { assertNotCancelled } = require('../publish.ts');
+  assert.throws(() => assertNotCancelled({ publishClicked: false, deadlineAt: 1000 }, 1000), { name: 'PublishCancelled' });
+  assert.doesNotThrow(() => assertNotCancelled({ publishClicked: false, deadlineAt: 1000 }, 999));
+  assert.throws(() => assertNotCancelled({ publishClicked: false, cancelled: true }, 0), { name: 'PublishCancelled' });
+  const calls = [];
+  const api = { verify: async () => ({ ok: true }), fail: async (_i, o, r) => { calls.push(['fail', o, r]); }, complete: async () => { calls.push('complete'); } };
+  let finalClicks = 0;
+  // 실제 clickPublish 와 같은 순서: verify → (이벤트 루프가 마감을 넘겨 막힘) → [동기] assertNotCancelled → 클릭 표시
+  const publish = async (_item, hooks, progress) => {
+    try {
+      await hooks.beforePublish();
+      const until = Date.now() + 60; while (Date.now() < until) { /* 이벤트 루프 점유 — 타이머 콜백이 아직 못 돎 */ }
+      assertNotCancelled(progress);
+      progress.publishClicked = true; finalClicks++;
+      return { success: true, url: 'u' };
+    } catch (cause) { return { success: false, error: 'x', cause, publishClicked: progress.publishClicked }; }
+  };
+  const result = await createClaimRun({ id: 'c1', claim: { token: 't' } }, { api, dryRun: false, deadlineMs: 5000, retryDelayMs: 1, publish,
+    notAfter: () => new Date(Date.now() + 20) }).run();
+  assert.deepEqual(result, { status: 'not_posted', reason: 'late_schedule' });
+  assert.equal(finalClicks, 0);
+  assert.ok(!calls.includes('complete'));
+});
+
 test('워크플로는 이벤트·토큰·dry-run 입력을 env 로만 넘기고 main.ts 가 claim 전에 판정한다', () => {
   const yml = fs.readFileSync(path.resolve(__dirname, '../../../.github/workflows/publish-naver-blog.yml'), 'utf8');
   assert.match(yml, /PUBLISH_TRIGGER: \$\{\{ github\.event_name \}\}/);

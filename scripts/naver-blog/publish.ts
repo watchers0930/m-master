@@ -18,10 +18,17 @@ export interface PublishProgress {
   publishClicked: boolean;
   /** 시간 초과 등으로 작업자가 중단을 선언함. 최종 클릭 직전에 확인해 늦은 게시를 막는다. */
   cancelled?: boolean;
+  /** 시간 상한의 절대 시각(ms, flow 가 정함 — 글 상한·예약 마감 중 이른 쪽). 타이머 콜백이 늦게 돌아도 시각으로 막는다(codex 14차 HIGH). */
+  deadlineAt?: number;
 }
 
 export class PublishCancelled extends Error {
   constructor() { super('게시 중단됨(시간 초과)'); this.name = 'PublishCancelled'; }
+}
+
+/** 최종 클릭 직전 판정 — 호출부는 이 판정과 클릭 표시를 같은 동기 구간에서 한다. */
+export function assertNotCancelled(progress: PublishProgress, now = Date.now()): void {
+  if (progress.cancelled || (progress.deadlineAt !== undefined && now >= progress.deadlineAt)) throw new PublishCancelled();
 }
 
 export type PublishOutcome =
@@ -46,7 +53,7 @@ async function clickPublish(page: Page, hooks: PublishHooks, progress: PublishPr
   await fl.locator('.publish_btn__m9KHH').click();
   await page.waitForTimeout(2000);
   // 중단 확인과 클릭 표시는 같은 동기 구간에서 처리한다(시간 초과 판정과 경합 없음).
-  if (progress.cancelled) throw new PublishCancelled();
+  assertNotCancelled(progress);
   progress.publishClicked = true; // 이 클릭부터는 실제 게시가 일어났을 수 있다
   await fl.locator('button:has-text("발행")').last().click();
   await page.waitForTimeout(5000);
