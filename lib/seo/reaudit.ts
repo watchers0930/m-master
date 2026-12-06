@@ -13,7 +13,8 @@ export type ReauditDays = (typeof REAUDIT_DAYS)[number];
 const TEMPLATE_SCOPES: AuditScope[] = ["full", "research"];
 /** 기준이 될 수 있는 진단 상태 — 실패한 진단 설정으로 유료 재진단을 시작하지 않는다(codex 5차 MED). */
 const TEMPLATE_STATUSES = ["completed", "partial"];
-const OWNER_LIMIT = 100;
+const OWNER_PAGE = 500;
+const OWNER_HARD_CAP = 20_000; // 안전 상한(가벼운 id 조회만)
 const DOMAIN_SCAN_LIMIT = 500;
 const ADVANCE_LIMIT = 10;
 const ADVANCE_PASSES = 6;
@@ -48,9 +49,25 @@ export function reauditInput(domainId: string, frozen: unknown, day: string): Ru
   };
 }
 
-async function startDue(now: Date, deadline: number) {
+/**
+ * 주기를 켠 소유자 전체(가벼운 조회: id·주기만, 끝까지 페이지로 읽음). 앞 100명만 잘라 그 안에서 돌리면 101번째부터 영영 빠졌다(codex 배포 후 MED).
+ * 시작·이어 가기가 같은 목록을 쓴다.
+ */
+async function enabledOwners(): Promise<{ ownerId: string; seoReauditDays: number | null }[]> {
+  const out: { ownerId: string; seoReauditDays: number | null }[] = [];
+  for (let cursor: string | undefined; ;) {
+    const page = await prisma.setting.findMany({
+      where: { seoReauditDays: { in: [...REAUDIT_DAYS] }, ...(cursor ? { ownerId: { gt: cursor } } : {}) },
+      select: { ownerId: true, seoReauditDays: true }, orderBy: { ownerId: "asc" }, take: OWNER_PAGE,
+    });
+    out.push(...page);
+    if (page.length < OWNER_PAGE || out.length >= OWNER_HARD_CAP) return out;
+    cursor = page[page.length - 1].ownerId;
+  }
+}
+
+async function startDue(now: Date, deadline: number, owners: { ownerId: string; seoReauditDays: number | null }[]) {
   const day = now.toISOString().slice(0, 10);
-  const owners = await prisma.setting.findMany({ where: { seoReauditDays: { in: [...REAUDIT_DAYS] } }, select: { ownerId: true, seoReauditDays: true }, orderBy: { ownerId: "asc" }, take: OWNER_LIMIT });
   const started: string[] = [], skipped: Record<string, number> = {};
   const skip = (why: string) => { skipped[why] = (skipped[why] ?? 0) + 1; };
   // 날마다 시작 소유자를 돌린다 — 순서를 고정하면 시간이 모자란 날 뒤쪽 소유자가 늘 굶는다(독립 검토 7차 MED).
@@ -59,6 +76,8 @@ async function startDue(now: Date, deadline: number) {
     // 앞 20개만 보면 21번째 도메인이 영영 빠졌다(codex 5차 MED) — 소유자 도메인 전체를 보고, 시간 예산이 끊는다.
     const domains = await prisma.domain.findMany({ where: { ownerId: o.ownerId }, select: { id: true }, orderBy: { createdAt: "asc" }, take: DOMAIN_SCAN_LIMIT });
     for (const d of domains) {
+      // DB 확인도 시간 예산 안에서만 — 순회가 예산을 다 써서 이어 가기가 0회 도는 일이 없게(codex 배포 후 MED). 시작 소유자는 날마다 돌아간다.
+      if (Date.now() >= deadline) { skip("time"); continue; }
       if (await prisma.seoAudit.count({ where: { domainId: d.id, status: "pending" } })) { skip("pending"); continue; }
       const last = await prisma.seoAudit.findFirst({
         where: { domainId: d.id, scope: { in: TEMPLATE_SCOPES }, status: { in: TEMPLATE_STATUSES } },
@@ -89,9 +108,9 @@ async function startDue(now: Date, deadline: number) {
 }
 
 /** 정기 재진단으로 만든 진행 중 진단만 유료 제출까지 이어 간다(사람이 화면을 연 것과 같은 processAudit). */
-async function advanceScheduled(deadline: number) {
+async function advanceScheduled(deadline: number, owners: { ownerId: string }[]) {
   // 지금도 주기를 켜 둔 소유자만 — '끔'으로 바꾸면 크론은 새 유료 제출을 멈춘다(이미 낸 작업 결과 수거는 resume-batch 가 계속, codex 5차 HIGH).
-  const enabled = (await prisma.setting.findMany({ where: { seoReauditDays: { in: [...REAUDIT_DAYS] } }, select: { ownerId: true }, orderBy: { ownerId: "asc" }, take: OWNER_LIMIT })).map((s) => s.ownerId);
+  const enabled = owners.map((s) => s.ownerId);
   if (!enabled.length) return { advanced: 0, passes: 0, errors: 0 };
   const audits = await prisma.seoAudit.findMany({
     where: { status: "pending", frozenConfig: { path: ["trigger"], equals: "schedule" }, domain: { ownerId: { in: enabled } } },
@@ -120,7 +139,8 @@ async function advanceScheduled(deadline: number) {
 export async function runScheduledReaudits(now: Date = new Date()) {
   const begun = Date.now();
   // 시작은 앞쪽 절반 시간만 쓴다 — 시작이 예산을 다 써서 이어 가기가 0회 도는 일이 없게(독립 검토 MED).
-  const start = await startDue(now, begun + START_BUDGET_MS);
-  const advance = await advanceScheduled(begun + HARD_CEILING_MS);
+  const owners = await enabledOwners();
+  const start = await startDue(now, begun + START_BUDGET_MS, owners);
+  const advance = await advanceScheduled(begun + HARD_CEILING_MS, owners);
   return { ...start, ...advance };
 }
