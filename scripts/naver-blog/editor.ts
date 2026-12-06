@@ -1,6 +1,7 @@
 // scripts/naver-blog/editor.ts — SE 에디터 팝업·제목·구분선·푸터·태그 (원본에서 이동, 동작 동일)
 import type { Page } from 'playwright';
 import { focusTextEnd } from './editor-format';
+import { pickDismissIndex } from './popup-choice';
 
 // ---------------------------------------------------------------------------
 // SE 에디터: 자동 저장 복구 팝업 처리
@@ -23,23 +24,19 @@ export async function dismissDraftRecoveryPopup(page: Page): Promise<void> {
     .catch(() => '');
   console.log(`[팝업] 에디터 알림 감지: ${popupText.replace(/\s+/g, ' ').trim() || '내용 없음'}`);
 
-  const clicked = await frame.evaluate(() => {
-    const popup = document.querySelector(
-      '.se-popup-alert-confirm.blog-se-alert, [data-name*="se-popup-alert"]',
-    );
-    if (!popup) return false;
-
-    const candidates = Array.from(
-      popup.querySelectorAll<HTMLElement>('button, a, [role="button"]'),
-    );
-    const preferred = candidates.find((el) => {
-      const text = (el.textContent ?? '').replace(/\s+/g, '');
-      return text.includes('취소') || text.includes('닫기') || text.includes('확인') || text.includes('새글');
-    });
-    const target = preferred ?? candidates[0];
+  // 버튼 문구를 읽어 우선순위로 고른 뒤(popup-choice.ts) 그 위치의 버튼만 누른다 — 화면 순서에 기대지 않는다.
+  const BUTTONS = 'button, a, [role="button"]';
+  const POPUP = '.se-popup-alert-confirm.blog-se-alert, [data-name*="se-popup-alert"]';
+  const labels = await frame.evaluate(([popupSel, btnSel]) => {
+    const popup = document.querySelector(popupSel);
+    return popup ? Array.from(popup.querySelectorAll<HTMLElement>(btnSel)).map((el) => el.textContent ?? '') : [];
+  }, [POPUP, BUTTONS] as const).catch(() => [] as string[]);
+  const index = pickDismissIndex(popupText, labels);
+  const clicked = index < 0 ? false : await frame.evaluate(([popupSel, btnSel, i]) => {
+    const target = document.querySelector(popupSel)?.querySelectorAll<HTMLElement>(btnSel)[i];
     target?.click();
     return Boolean(target);
-  }).catch(() => false);
+  }, [POPUP, BUTTONS, index] as const).catch(() => false);
 
   if (!clicked) {
     await page.keyboard.press('Escape').catch(() => {});
