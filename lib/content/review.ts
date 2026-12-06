@@ -76,13 +76,19 @@ export async function updateContentBody(ownerId: string, id: string, expected: D
       bodyImageUrls: nextImages,
     }) : undefined;
     const reset = row.reviewStatus === 'approved' && (row.origin === 'auto' || (!!factCheck && requiresFactReview(factCheck)));
+    // 승인 상태는 유지되는 수정이라도 사람 승인 기록은 지운다 — 승인한 뒤 바뀐 내용이 다시 확정 없이 무인 발행되지 않게
+    // (codex 12-06 10차 HIGH). 사람 승인 기록은 블로그 무인 발행만 보므로 블로그 글에만 적용한다 — 수동 발행은 승인 상태만 보므로
+    // 그대로 되고, 화면에는 '승인 확정'이 다시 보인다(ContentReviewBar).
+    const unconfirm = !reset && row.channel === 'blog' && row.reviewStatus === 'approved' && !!row.reviewedBy;
     const changed = await tx.content.updateMany({ where: { id, ownerId, updatedAt: expected }, data: {
       ...data, ...(factCheck ? { factCheck: factCheck as unknown as Prisma.InputJsonValue } : {}), updatedAt: nextContentVersion(row.updatedAt),
       ...(reset ? { reviewStatus: 'pending_review', reviewedAt: null, reviewedBy: null } : {}),
+      ...(unconfirm ? { reviewedAt: null, reviewedBy: null } : {}),
     } });
     if (changed.count !== 1) contentConflict('version_conflict');
     await audit(tx, ownerId, id, 'content.edit');
     if (reset) await audit(tx, ownerId, id, 'content.review_reset');
+    if (unconfirm) await audit(tx, ownerId, id, 'content.review_unconfirm');
   });
 }
 
