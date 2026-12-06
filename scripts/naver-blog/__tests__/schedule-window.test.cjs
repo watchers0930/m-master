@@ -101,6 +101,29 @@ test('타이머 콜백이 늦게 돌아도(이벤트 루프 지연) 상한 시�
   assert.ok(!calls.includes('complete'));
 });
 
+test('실제 clickPublish 는 클릭 표시 바로 앞, 최종 클릭 전에 assertNotCancelled 로 판정한다(테스트 대역이 실제 배선을 대표하는지, codex 15차 LOW)', () => {
+  const src = fs.readFileSync(path.resolve(__dirname, '../publish.ts'), 'utf8');
+  const body = src.slice(src.indexOf('async function clickPublish'), src.indexOf('// 단일 콘텐츠 발행'));
+  const check = body.indexOf('assertNotCancelled(progress);');
+  const mark = body.indexOf('progress.publishClicked = true;');
+  const finalClick = body.indexOf("locator('button:has-text(\"발행\")').last().click()");
+  assert.ok(check > 0 && mark > check && finalClick > mark, '판정 → 클릭 표시 → 최종 클릭 순서');
+  assert.ok(!/await/.test(body.slice(check, mark)), '판정과 클릭 표시 사이에 await 가 없다(같은 동기 구간)');
+});
+
+test('기준 시각을 한 번만 읽어 마감이 밀리지 않는다(codex 15차 MED)', async () => {
+  const realNow = Date.now;
+  let t = 1000; Date.now = () => { const v = t; t = 1500; return v; }; // 첫 조회 1000, 이후 1500
+  try {
+    let seen;
+    const publish = async (_i, _h, progress) => { seen = progress.deadlineAt; return { success: false, error: 'x', cause: null, publishClicked: false }; };
+    const api = { verify: async () => ({ ok: true }), fail: async () => {}, complete: async () => {} };
+    await createClaimRun({ id: 'c1', claim: { token: 't' } }, { api, dryRun: false, deadlineMs: 600_000, retryDelayMs: 1, publish,
+      notAfter: () => new Date(1100) }).run();
+    assert.ok(seen <= 1100, `deadlineAt=${seen} 는 예약 마감 1100 을 넘지 않는다`);
+  } finally { Date.now = realNow; }
+});
+
 test('워크플로는 이벤트·토큰·dry-run 입력을 env 로만 넘기고 main.ts 가 claim 전에 판정한다', () => {
   const yml = fs.readFileSync(path.resolve(__dirname, '../../../.github/workflows/publish-naver-blog.yml'), 'utf8');
   assert.match(yml, /PUBLISH_TRIGGER: \$\{\{ github\.event_name \}\}/);

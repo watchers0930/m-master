@@ -97,7 +97,8 @@ async function executeClaim(item: PendingItem, deps: FlowDeps, progress: Publish
   // 남았다(codex 12·13차 HIGH). 상한이 울리면 progress.cancelled 가 켜지고, 최종 클릭 직전 같은 동기 구간에서 막힌다(publish.ts).
   // 한계: 마감 전에 시작된 최종 클릭은 끝까지 간다(Playwright 동작 상한) — 기존 시간 상한과 같은 의미.
   const notAfter = deps.notAfter?.() ?? null;
-  const untilNotAfter = notAfter ? notAfter.getTime() - Date.now() : Infinity;
+  const startedAt = Date.now(); // 기준 시각은 한 번만 읽는다 — 두 번 읽으면 그 사이만큼 마감이 밀린다(codex 15차 MED)
+  const untilNotAfter = notAfter ? notAfter.getTime() - startedAt : Infinity;
   if (untilNotAfter <= 0) {
     console.error('[예약] 마감 지남 — 게시하지 않음');
     return notPosted('late_schedule');
@@ -105,7 +106,7 @@ async function executeClaim(item: PendingItem, deps: FlowDeps, progress: Publish
   const limitMs = Math.min(deps.deadlineMs, untilNotAfter);
   const limitReason: FailReason = untilNotAfter < deps.deadlineMs ? 'late_schedule' : 'timeout';
   let timer: ReturnType<typeof setTimeout> | undefined;
-  progress.deadlineAt = Date.now() + limitMs; // 타이머가 늦게 돌아도 최종 클릭 직전에 시각으로 막는다(publish.ts assertNotCancelled)
+  progress.deadlineAt = startedAt + limitMs; // 타이머가 늦게 돌아도 최종 클릭 직전에 시각으로 막는다(publish.ts assertNotCancelled)
   const deadline = new Promise<'timeout'>(resolve => { timer = setTimeout(() => resolve('timeout'), limitMs); });
   const outcome = await Promise.race([deps.publish(item, hooks, progress), deadline]);
   clearTimeout(timer);
