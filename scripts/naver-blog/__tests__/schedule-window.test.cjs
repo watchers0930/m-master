@@ -44,3 +44,12 @@ test('워크플로는 이벤트·cron·dry-run 입력을 env 로만 넘기고 ma
   const main = fs.readFileSync(path.resolve(__dirname, '../main.ts'), 'utf8');
   assert.ok(main.indexOf('scheduleWindow(') > 0 && main.indexOf('scheduleWindow(') < main.indexOf('worker.run()'), '판정은 claim 전');
 });
+
+test('로그인 버튼은 12-06 개편된 화면(보이는 #loginBtn_column·#loginBtn_row)을 잡고 옛 submit 버튼에만 기대지 않는다', () => {
+  const { LOGIN_BUTTON_SELECTOR } = require('../login.ts');
+  for (const id of ['#loginBtn_column:visible', '#loginBtn_row:visible']) assert.ok(LOGIN_BUTTON_SELECTOR.includes(id), id);
+  assert.ok(!/type="submit"/.test(LOGIN_BUTTON_SELECTOR), '새 화면 버튼은 type=button');
+  const src = fs.readFileSync(path.resolve(__dirname, '../login.ts'), 'utf8');
+  assert.ok(!/log\\\\\.login\[type="submit"\]'\)\.click/.test(src), '옛 선택자 단독 클릭 제거');
+  assert.match(src, /#loginStay/, '로그인 상태 유지');
+});

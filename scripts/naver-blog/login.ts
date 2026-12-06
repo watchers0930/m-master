@@ -82,6 +82,8 @@ export async function checkLoginStatus(page: Page): Promise<boolean> {
 // 로그인 차단 화면 판별 (캡차·2단계 인증·로그인 실패)
 // ---------------------------------------------------------------------------
 const CAPTCHA_SELECTOR = '#captcha, #captchaimg, #rcapt, .captcha_wrap, input[name="chptcha"]';
+/** 화면에 보이는 로그인 버튼(새 화면 2종 + 옛 화면). 보이지 않는 쪽을 누르면 20초 대기 끝에 실패한다. */
+export const LOGIN_BUTTON_SELECTOR = '#loginBtn_column:visible, #loginBtn_row:visible, button#log\\.login:visible';
 
 export function classifyLoginUrl(url: string): LoginResult {
   const lower = url.toLowerCase();
@@ -140,7 +142,14 @@ async function loginToNaver(page: Page): Promise<LoginResult> {
 
   await page.waitForTimeout(500);
 
-  await page.locator('button#log\\.login[type="submit"]').click();
+  // '로그인 상태 유지' — 꺼져 있으면 세션 쿠키가 브라우저 종료와 함께 사라져 매번 ID/PW 로그인(캡차 위험)을 하게 된다.
+  await page.evaluate(() => {
+    const keep = document.querySelector('#loginStay') as HTMLInputElement | null;
+    if (keep && !keep.checked) keep.click();
+  });
+
+  // 12-06 네이버 로그인 화면 개편: submit 버튼 #log.login 이 사라지고 화면 배치별 #loginBtn_column·#loginBtn_row(보이는 것 1개)로 바뀜.
+  await page.locator(LOGIN_BUTTON_SELECTOR).first().click();
   await page.waitForTimeout(3000);
 
   const blocked = await detectLoginBlock(page);
@@ -170,7 +179,12 @@ export async function ensureLoggedIn(page: Page, context: BrowserContext): Promi
 
   // 그래도 로그인 안 됨 → ID/PW 폴백
   console.log('[로그인] 쿠키 만료 — ID/PW 로그인 시도');
-  const login = await loginToNaver(page);
+  // 화면 구조가 바뀌면(12-06 실측) 클릭 대기가 던진다 — 증거 스크린샷을 남기고 사유 코드로 보고한다(치명 오류로 죽지 않게).
+  const login = await loginToNaver(page).catch(async (error: unknown) => {
+    console.error(`[로그인] 화면 조작 실패: ${error instanceof Error ? error.message.split('\n')[0] : 'unknown'}`);
+    await takeScreenshot(page, 'login-error').catch(() => {});
+    return { ok: false, reason: 'login_failed' } as const;
+  });
   if (!login.ok) return login.reason === 'credentials_missing' ? { ok: false, reason: 'session_expired' } : login;
 
   // ID/PW 성공 후에도 에디터 접근이 안 되면 게시 단계에서 오래 헤매지 않도록 여기서 끊는다.
