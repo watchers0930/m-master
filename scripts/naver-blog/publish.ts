@@ -6,7 +6,7 @@
 import type { Page } from 'playwright';
 import { DRY_RUN } from './config';
 import { takeScreenshot, takeScrollScreenshots } from './screenshot';
-import { dismissDraftRecoveryPopup, fillTitle, insertTags } from './editor';
+import { assertEditorEmpty, dismissDraftRecoveryPopup, fillTitle, insertTags } from './editor';
 import { fillBody } from './editor-body';
 import type { PendingItem } from './api-client';
 
@@ -87,6 +87,7 @@ export async function publishOne(
     await fl.locator('.se-title-text').waitFor({ timeout: 10000 });
     await page.waitForTimeout(1000);
     await dismissDraftRecoveryPopup(page);
+    await assertEditorEmpty(page);
 
     await fillTitle(page, item.topic);
     const { tags } = await fillBody(page, item.textBody, item.bodyImageUrls ?? []);

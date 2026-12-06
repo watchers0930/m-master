@@ -1,7 +1,7 @@
 // scripts/naver-blog/editor.ts — SE 에디터 팝업·제목·구분선·푸터·태그 (원본에서 이동, 동작 동일)
 import type { Page } from 'playwright';
 import { focusTextEnd } from './editor-format';
-import { SAFE_BUTTON_WORDS, buttonTextPattern } from './popup-choice';
+import { CANCEL_BUTTON, EDITOR_SNAPSHOT_SCRIPT, SAFE_BUTTON_WORDS, buttonTextPattern, isEmptyEditor, type EditorSnapshot } from './popup-choice';
 
 // ---------------------------------------------------------------------------
 // SE 에디터: 자동 저장 복구 팝업 처리
@@ -24,14 +24,15 @@ export async function dismissDraftRecoveryPopup(page: Page): Promise<void> {
     .catch(() => '');
   console.log(`[팝업] 에디터 알림 감지: ${popupText.replace(/\s+/g, ' ').trim() || '내용 없음'}`);
 
-  // 새 글·취소·닫기만 문구로 찾아 누른다(popup-choice.ts) — '확인'은 누르지 않고, 위치 번호가 아니라 클릭 시점의 문구로 고른다.
+  // 취소 버튼(클래스, 12-06 실측) → 글자 전체가 정확히 취소·닫기·새 글인 button 순서로만 누른다. '확인'은 누르지 않는다.
+  // 닫힌 뒤 에디터가 정말 비었는지는 assertEditorEmpty 가 따로 확인한다(popup-choice.ts).
   const popup = frame.locator('.se-popup-alert-confirm.blog-se-alert, [data-name*="se-popup-alert"]').first();
-  let clicked = false;
+  const tryClick = async (button: ReturnType<typeof popup.locator>) =>
+    (await button.count().catch(() => 0)) > 0 && (await button.click({ timeout: 2000 }).then(() => true, () => false));
+  let clicked = await tryClick(popup.locator(CANCEL_BUTTON).first());
   for (const word of SAFE_BUTTON_WORDS) {
-    const button = popup.locator('button, a, [role="button"]').filter({ hasText: buttonTextPattern(word) }).first();
-    if (!(await button.count().catch(() => 0))) continue;
-    clicked = await button.click({ timeout: 2000 }).then(() => true, () => false);
     if (clicked) break;
+    clicked = await tryClick(popup.locator('button').filter({ hasText: buttonTextPattern(word) }).first());
   }
 
   if (!clicked) {
@@ -58,6 +59,14 @@ export async function dismissDraftRecoveryPopup(page: Page): Promise<void> {
   }
 
   console.log('[팝업] 에디터 알림 닫음');
+}
+
+/** 입력 직전 사후 조건: 에디터가 빈 새 글이 아니면(이어쓰기·남은 내용·팝업 미처리) 게시하지 않는다(not_posted:editor_error). */
+export async function assertEditorEmpty(page: Page): Promise<void> {
+  const frame = page.frame('mainFrame');
+  const snap = frame ? await frame.evaluate<EditorSnapshot>(EDITOR_SNAPSHOT_SCRIPT).catch(() => null) : null;
+  if (!snap || !isEmptyEditor(snap))
+    throw new Error(`[에디터] 빈 새 글이 아님(제목 ${snap?.title ? '있음' : snap ? '없음' : '확인 불가'}, 구성요소 ${snap?.components ?? '?'}) — 게시하지 않음`);
 }
 
 // ---------------------------------------------------------------------------

@@ -1,13 +1,30 @@
-// scripts/naver-blog/popup-choice.ts — 에디터 알림 팝업에서 누를 수 있는 버튼 문구 (Playwright와 분리, 단위 테스트 대상)
+// scripts/naver-blog/popup-choice.ts — 에디터 알림 팝업 버튼·빈 에디터 판정 (Playwright와 분리, 단위 테스트 대상)
 //
 // "작성 중인 글이 있습니다. 이어서 작성하시겠습니까? [취소] [확인]" 에서 '확인'을 누르면 예전 내용 뒤에 새 본문이 이어 붙는다.
-// 예전 코드는 취소·닫기·확인 중 화면 순서상 먼저 나오는 버튼을 눌러, 버튼 순서가 바뀌면 이어쓰기가 됐다(12-06 dry-run 관찰).
-// 문구로 이어쓰기 질문을 가려내는 방식은 문구가 바뀌면 뚫리고, 위치 번호로 누르면 그사이 순서가 바뀔 수 있다(codex 12-06 HIGH).
-// → '확인'은 어떤 팝업에서도 누르지 않는다. 아래 문구를 우선순위대로 찾아 Playwright 로케이터로 바로 누르고(클릭 시점에 문구 재확인),
-//   없으면 Esc → 레이어 제거(editor.ts)로 닫는다.
-export const SAFE_BUTTON_WORDS = ['새글', '취소', '닫기'] as const;
+// 버튼을 어떻게 고르든 '닫았다'가 '빈 새 글'을 보장하지 않는다(codex 12-06 HIGH 2회 → 재설계).
+//  1) 버튼: 취소 클래스(se-popup-button-cancel, 12-06 실측) → 글자 전체가 정확히 취소·닫기·새 글인 button → Esc → 레이어 제거
+//  2) 사후 조건: 입력 직전에 제목·본문이 비어 있는지 확인하고, 아니면 게시하지 않는다(editor.ts assertEditorEmpty).
+export const CANCEL_BUTTON = 'button.se-popup-button-cancel';
+export const SAFE_BUTTON_WORDS = ['취소', '닫기', '새글'] as const;
 
-/** 버튼 문구 패턴 — 글자 사이 공백 허용('새 글 쓰기', '취 소'). '확인'·'이어쓰기'는 어떤 패턴에도 걸리지 않는다. */
+/** 버튼 글자 전체가 정확히 일치해야 한다('취소하지 않고 이어쓰기' 같은 문구는 걸리지 않음). 글자 사이 공백 허용. */
 export function buttonTextPattern(word: (typeof SAFE_BUTTON_WORDS)[number]): RegExp {
-  return new RegExp([...word].join('\\s*'));
+  const core = [...word].join('\\s*');
+  return new RegExp(word === '새글' ? `^\\s*${core}\\s*(쓰\\s*기|작\\s*성)?\\s*$` : `^\\s*${core}\\s*$`);
 }
+
+/** 빈 새 글 판정(12-06 실측: 새 글 = 제목 '' · 본문 '' · 구성요소 2개(제목+글)). 자리표시자·폭 없는 공백은 빼고 본다. */
+export interface EditorSnapshot { title: string | null; body: string; components: number }
+export function isEmptyEditor(s: EditorSnapshot): boolean {
+  return s.title === '' && s.body.replace(/\|/g, '') === '' && s.components <= 2;
+}
+
+/** 에디터 프레임에서 그대로 평가하는 스크립트(문자열 — 번들러가 함수에 이름 도우미를 끼워 넣지 않게). */
+export const EDITOR_SNAPSHOT_SCRIPT = `(() => {
+  const strip = (el) => { if (!el) return null; const c = el.cloneNode(true); c.querySelectorAll('.se-placeholder, [class*="placeholder"]').forEach((x) => x.remove()); return (c.textContent || '').replace(/[\\u200B\\uFEFF\\s]/g, ''); };
+  return {
+    title: strip(document.querySelector('.se-section-documentTitle')),
+    body: Array.from(document.querySelectorAll('.se-component:not(.se-documentTitle) .se-text-paragraph')).map(strip).join('|'),
+    components: document.querySelectorAll('.se-component').length,
+  };
+})()`;
