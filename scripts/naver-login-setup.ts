@@ -36,6 +36,12 @@ async function main(): Promise<void> {
 
   const page = await context.newPage();
   await page.goto('https://nid.naver.com/nidlogin.login', { waitUntil: 'domcontentloaded' });
+  // '로그인 상태 유지'를 미리 켠다 — 꺼져 있으면 세션 쿠키가 브라우저 종료와 함께 사라져 자동 발행이 매번 ID/PW 로그인으로
+  // 떨어지고, 네이버 자동화 차단(bvsd)에 막힌다(12-06 dry-run 실측). 화면에서 직접 끌 수는 있다.
+  await page.evaluate(() => {
+    const keep = document.querySelector('#loginStay') as HTMLInputElement | null;
+    if (keep && !keep.checked) keep.click();
+  }).catch(() => {});
 
   console.log('\n────────────────────────────────────');
   console.log('브라우저에서 네이버에 로그인해 주세요.');
@@ -80,6 +86,13 @@ async function main(): Promise<void> {
     console.log(`\n✅ 로그인 성공! 세션이 저장되었습니다.`);
     console.log(`   파일: ${STATE_PATH}`);
     console.log('\n   이제 GitHub Actions 자동발행이 이 세션을 사용합니다.');
+    // 로그인 쿠키가 '브라우저 종료 시 삭제' 종류면 작업자가 새 브라우저를 열 때 이미 만료돼 있다.
+    const auth = (await context.cookies()).find(c => c.name === 'NID_AUT');
+    if (!auth || auth.expires <= 0) {
+      console.warn('\n⚠️ 로그인 상태 유지가 꺼진 세션입니다 — 자동 발행 때 만료됩니다. \'로그인 상태 유지\'를 켜고 다시 실행해 주세요.');
+    } else {
+      console.log(`   로그인 유지 만료: ${new Date(auth.expires * 1000).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' })}`);
+    }
   } else {
     console.error('\n❌ 5분 내 로그인이 완료되지 않았습니다.');
     console.error('   다시 실행해 주세요: npx tsx scripts/naver-login-setup.ts');
