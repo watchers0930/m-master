@@ -8,6 +8,7 @@
 //  - missing      : 둘 다 없다
 //  - unreachable  : 랜딩 페이지를 읽지 못했다(호출부가 정한다)
 import { WCS_SCRIPT_HOST } from "./spec";
+import { stripJsComments } from "./js-comments";
 
 export type TrackingStatus = "installed" | "mismatch" | "script_only" | "via_gtm" | "missing" | "unreachable" | "not_configured";
 export type TrackingCheck = { status: TrackingStatus; checkedAt: string; url: string | null; foundKeys: string[] };
@@ -41,11 +42,6 @@ const stripComments = (html: string) => html.replace(/<!--[\s\S]*?-->/g, " ");
  * 설명문(<pre>·<p>)에 적힌 설치 예시는 보지 않는다(codex 5차 MED). 실측 12-06: Next.js(next/script) 사이트는 wcslog.js 를
  * <link rel="preload" … as="script"> 로 싣고 런타임에 실행한다 — 이것을 빼면 운영 베스트라가 '태그 관리자'로 잘못 나온다.
  */
-/** 스크립트 본문의 JS 주석을 지운다 — 주석 속 설치 예시·옛 키가 '설치됨'이 되던 오탐(codex 배포 후 MED). 'https://' 처럼 콜론 뒤 // 는 남긴다. */
-export function stripJsComments(code: string): string {
-  return code.replace(/\/\*[\s\S]*?\*\//g, " ").replace(/(^|[^:\\"'`\w])\/\/[^\n]*/g, "$1");
-}
-
 function scriptParts(html: string): string {
   const scripts = [...html.matchAll(/(<script\b[^>]*>)([\s\S]*?)(<\/script\s*>)/gi)].map((m) => m[1] + stripJsComments(m[2]) + m[3]);
   const preloads = [...html.matchAll(/<link\b[^>]*>/gi)].map((m) => m[0]).filter((t) => /\bas=["']?script\b/i.test(t));
