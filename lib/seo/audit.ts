@@ -1,4 +1,5 @@
 import { scheduleMetricTasks } from "./metric-scheduling";
+import { reclaimKeywordRoom } from "./keyword-reclaim";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { lockOwner } from "@/lib/visibility/queries";
@@ -117,9 +118,13 @@ export async function runAudit(
         "새 진단은 60초 후 실행하세요.",
         429,
       );
+    // 6-8: 플랜 하향 등으로 이미 한도를 넘었으면, 거절하기 전에 다시 얻을 수 있는 발견 관측치부터 정리한다(codex MED).
+    const over =
+      (await tx.seoKeyword.count({ where: { domainId: domain.id } })) -
+      PLAN_LIMITS[plan].seoKeywordsPerDomain;
     if (
-      (await tx.seoKeyword.count({ where: { domainId: domain.id } })) >
-      PLAN_LIMITS[plan].seoKeywordsPerDomain
+      over > 0 &&
+      (await reclaimKeywordRoom(tx, { domainId: domain.id, need: over })) < over
     )
       throw new VisibilityError(
         "rate_limited",

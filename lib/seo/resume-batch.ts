@@ -13,19 +13,6 @@ const HARD_CEILING_MS = 270_000;
 // ⚠️ 절대 보장은 아니다(하위 호출에 deadline 미전파) — 초과 시 Vercel이 종료하나 각 태스크는
 //    트랜잭션 커밋돼 유실 없고, 미마감 감사는 다음 실행이 복구한다.
 const PASS_BUDGET_MS = 90_000;
-// 한 번에 살펴볼 진행 중 감사 상한(정렬 전). 이보다 많아지면 생성 순 앞쪽만 회전한다.
-const CANDIDATE_CAP = 200;
-
-/**
- * 6-9: 생성 순(createdAt)으로 limit 개만 고르면, 벤더가 오래 끝내지 않는 앞쪽 감사가 매번 자리를 차지해
- * 뒤 감사 수거가 밀렸다. 작업이 가장 오래전에 처리된 감사부터 고른다 — 처리하면 작업 updatedAt 이
- * 갱신돼 다음 실행에서 뒤로 간다(회전). 작업이 하나도 없는 감사는 맨 앞.
- */
-export function pickRotation<T extends { createdAt: Date; tasks: { updatedAt: Date }[] }>(rows: T[], limit: number): T[] {
-  const key = (r: T) => r.tasks[0]?.updatedAt.getTime() ?? Number.NEGATIVE_INFINITY;
-  return [...rows].sort((a, b) => key(a) - key(b) || a.createdAt.getTime() - b.createdAt.getTime()).slice(0, limit);
-}
-
 /** 이미 제출돼(vendorTaskId 존재) 과금 없이 수거 가능한, 리스 만료된 태스크 수. */
 function collectableCount(auditId: string) {
   return prisma.seoTask.count({
@@ -61,8 +48,7 @@ function settledCount(auditId: string) {
  * - 모든 태스크가 종결됐는데 status만 pending인 감사(마감 트랜잭션 실패 등 고아 상태)는
  *   candidate 0으로 processAudit→synthesize가 상태를 마감시킨다.
  *
- * 감사 선택은 pickRotation(가장 오래 손대지 않은 감사부터)이라 오래 안 끝나는 감사가 자리를 독점하지 않는다.
- * ⚠️ 한계: 진행 중 감사가 CANDIDATE_CAP(200)을 넘으면 생성 순 앞쪽 200개 안에서만 회전한다.
+ * 감사 선택은 resumeAttemptedAt 회전(가장 오래전에 집은 감사부터)이라 오래 안 끝나거나 실패하는 감사가 자리를 독점하지 않는다.
  */
 export async function resumeBatch(input: { limit: number; passes: number }) {
   const start = Date.now();
@@ -99,15 +85,12 @@ export async function resumeBatch(input: { limit: number; passes: number }) {
         },
       ],
     },
-    select: {
-      id: true, frozenConfig: true, createdAt: true, domain: { select: { ownerId: true } },
-      // 회전 기준: 이 감사의 작업이 마지막으로 처리된 시각(claim·수거·마감마다 updatedAt 이 갱신된다).
-      // 활성 작업 중 최솟값을 쓰면 크론이 손대지 않는 미제출 유료 작업이 늘 최솟값이라 같은 감사가 계속 앞자리였다(codex 12-06 MED).
-      tasks: { select: { updatedAt: true }, orderBy: { updatedAt: "desc" }, take: 1 },
-    },
-    orderBy: { createdAt: "asc" },
-    take: CANDIDATE_CAP,
-  }).then((rows) => pickRotation(rows, input.limit));
+    select: { id: true, frozenConfig: true, domain: { select: { ownerId: true } } },
+    // 6-9 회전: 재개 크론이 가장 오래전에 집은(또는 한 번도 안 집은) 감사부터. 생성 순으로만 고르면 오래 안 끝나는
+    // 앞쪽 감사가 매번 자리를 차지했다. 시도 직전에 시각을 남겨 처리 실패·작업 무변화여도 다음 실행에서 뒤로 간다(codex MED).
+    orderBy: [{ resumeAttemptedAt: { sort: "asc", nulls: "first" } }, { createdAt: "asc" }],
+    take: input.limit,
+  });
 
   const processed: {
     auditId: string;
@@ -119,6 +102,7 @@ export async function resumeBatch(input: { limit: number; passes: number }) {
   for (const audit of audits) {
     if (Date.now() + PASS_BUDGET_MS >= deadline) break;
     const ownerId = audit.domain.ownerId;
+    await prisma.seoAudit.update({ where: { id: audit.id }, data: { resumeAttemptedAt: new Date() } });
     let passes = 0;
     let error = false;
     const before = await settledCount(audit.id);

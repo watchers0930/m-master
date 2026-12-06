@@ -352,6 +352,7 @@ model SeoAudit {
   failReason     String?   @map("fail_reason")
   createdAt      DateTime  @default(now()) @map("created_at")
   completedAt    DateTime? @map("completed_at")
+  resumeAttemptedAt DateTime? @map("resume_attempted_at") // 재개 크론이 마지막으로 이 감사를 집은 시각(회전 기준, 6-9)
   domain   Domain       @relation(fields: [domainId], references: [id], onDelete: Cascade)
   tasks    SeoTask[]
   rankings SeoRanking[]
