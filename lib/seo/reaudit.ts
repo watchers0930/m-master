@@ -53,11 +53,12 @@ async function startDue(now: Date, deadline: number) {
   const owners = await prisma.setting.findMany({ where: { seoReauditDays: { in: [...REAUDIT_DAYS] } }, select: { ownerId: true, seoReauditDays: true }, orderBy: { ownerId: "asc" }, take: OWNER_LIMIT });
   const started: string[] = [], skipped: Record<string, number> = {};
   const skip = (why: string) => { skipped[why] = (skipped[why] ?? 0) + 1; };
-  for (const o of owners) {
+  // 날마다 시작 소유자를 돌린다 — 순서를 고정하면 시간이 모자란 날 뒤쪽 소유자가 늘 굶는다(독립 검토 7차 MED).
+  const shift = owners.length ? Math.floor(now.getTime() / 864e5) % owners.length : 0;
+  for (const o of [...owners.slice(shift), ...owners.slice(0, shift)]) {
     // 앞 20개만 보면 21번째 도메인이 영영 빠졌다(codex 5차 MED) — 소유자 도메인 전체를 보고, 시간 예산이 끊는다.
     const domains = await prisma.domain.findMany({ where: { ownerId: o.ownerId }, select: { id: true }, orderBy: { createdAt: "asc" }, take: DOMAIN_SCAN_LIMIT });
     for (const d of domains) {
-      if (Date.now() + PASS_BUDGET_MS >= deadline) { skip("time"); continue; }
       if (await prisma.seoAudit.count({ where: { domainId: d.id, status: "pending" } })) { skip("pending"); continue; }
       const last = await prisma.seoAudit.findFirst({
         where: { domainId: d.id, scope: { in: TEMPLATE_SCOPES }, status: { in: TEMPLATE_STATUSES } },
@@ -71,8 +72,12 @@ async function startDue(now: Date, deadline: number) {
         if (input.keywordIds) {
           const alive = new Set((await prisma.seoKeyword.findMany({ where: { id: { in: input.keywordIds }, domainId: d.id }, select: { id: true } })).map((k) => k.id));
           const kept = input.keywordIds.filter((id) => alive.has(id));
-          if (kept.length) input.keywordIds = kept; else delete input.keywordIds;
+          // 전부 지워졌으면 건너뛴다 — 빼고 시작하면 자동 순위(다른 유료 동작)로 말없이 바뀐다(독립 검토 7차 MED).
+          if (!kept.length) { skip("keywords_gone"); continue; }
+          input.keywordIds = kept;
         }
+        // 값싼 확인(DB)은 끝까지 훑고, 유료 진단 시작에만 시간 예산을 건다.
+        if (Date.now() + PASS_BUDGET_MS >= deadline) { skip("time"); continue; }
         const r = await runAudit(o.ownerId, input, last.scope as AuditScope);
         if (!r.reused) started.push(r.data.id);
       } catch {
