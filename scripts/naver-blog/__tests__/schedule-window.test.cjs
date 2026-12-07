@@ -106,7 +106,7 @@ test('실제 clickPublish 는 클릭 표시 바로 앞, 최종 클릭 전에 ass
   const body = src.slice(src.indexOf('async function clickPublish'), src.indexOf('// 단일 콘텐츠 발행'));
   const check = body.indexOf('assertNotCancelled(progress);');
   const mark = body.indexOf('progress.publishClicked = true;');
-  const finalClick = body.indexOf("locator('button:has-text(\"발행\")').last().click()");
+  const finalClick = body.indexOf('locator(FINAL_PUBLISH).click()');
   assert.ok(check > 0 && mark > check && finalClick > mark, '판정 → 클릭 표시 → 최종 클릭 순서');
   assert.ok(!/await/.test(body.slice(check, mark)), '판정과 클릭 표시 사이에 await 가 없다(같은 동기 구간)');
 });
