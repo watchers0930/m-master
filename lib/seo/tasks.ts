@@ -8,6 +8,7 @@ import { trackCost } from "@/lib/cost/tracker";
 import { VisibilityError } from "@/lib/visibility/http";
 import { checkSeoBudget, estimate, supported } from "./budget";
 import { isFreeOperation } from "./adapters/metric-contract";
+import { isReauditOn } from "./reaudit-days";
 import { hasCollectionIssue } from "./adapters/metric-response";
 import {
   checkpointSchema,
@@ -33,6 +34,13 @@ export async function claimTasks(ownerId: string, ids: string[]) {
     return claims;
   });
 }
+/** 예약(정기 재진단) 진단인데 소유자가 지금 주기를 꺼 두었는가 — 소유자 잠금 안에서만 부른다. */
+async function scheduledButDisabled(tx: Prisma.TransactionClient, ownerId: string, frozenConfig: unknown): Promise<boolean> {
+  const trigger = (frozenConfig as { trigger?: unknown } | null | undefined)?.trigger;
+  if (trigger !== "schedule") return false;
+  const setting = await tx.setting.findUnique({ where: { ownerId }, select: { seoReauditDays: true } });
+  return !isReauditOn(setting?.seoReauditDays);
+}
 async function claimInTransaction(
   tx: Prisma.TransactionClient,
   ownerId: string,
@@ -41,6 +49,7 @@ async function claimInTransaction(
 ) {
   const task = await tx.seoTask.findFirst({
     where: { id, ownerId, audit: { domain: { ownerId } } },
+    include: { audit: { select: { frozenConfig: true } } }, // 6-5 예약 표시(trigger) — 같은 조회로 읽는다
   });
   if (
     !task ||
@@ -51,6 +60,15 @@ async function claimInTransaction(
   )
     return null;
   const input = task.frozenInput as unknown as FrozenInput;
+  // 6-5 정기 재진단을 끈 소유자의 '아직 보내지 않은' 예약 진단 작업은 여기서 닫는다 — 유료 제출의 유일한 관문(소유자 잠금 안)이라
+  // 목록이 오래됐거나 확인과 처리 사이에 꺼져도 끈 뒤에는 새 유료 제출이 없다(codex HIGH 반복 → 설계 재정비). 보낸 작업은 그대로 수거한다.
+  if (!task.vendorTaskId && !task.resultCheckpoint && (await scheduledButDisabled(tx, ownerId, task.audit?.frozenConfig))) {
+    await tx.seoTask.updateMany({
+      where: { id, ownerId, claimVersion: task.claimVersion, status: task.status },
+      data: { status: "skipped", failReason: "정기 재진단을 꺼서 보내지 않았습니다.", reservedKrw: 0, leaseUntil: null, claimVersion: { increment: 1 } },
+    });
+    return null;
+  }
   // Only never-submitted work may be skipped. Paid work must still reconcile.
   if (
     !task.vendorTaskId &&

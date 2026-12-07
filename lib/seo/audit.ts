@@ -1,4 +1,5 @@
 import { scheduleMetricTasks } from "./metric-scheduling";
+import { isReauditOn } from "./reaudit-days";
 import { reclaimKeywordRoom } from "./keyword-reclaim";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
@@ -96,6 +97,9 @@ export async function runAudit(
     await expireAbandonedAudit(tx, ownerId, domain.id);
     await releaseKeywordReservations(tx, domain.id);
     checkSeoFeature(plan);
+    // 6-5: 정기 재진단은 소유자 잠금 안에서 지금도 켜져 있을 때만 만든다(끈 직후 크론이 옛 목록으로 시작하지 않게).
+    if (input.trigger === "schedule" && !isReauditOn((await tx.setting.findUnique({ where: { ownerId }, select: { seoReauditDays: true } }))?.seoReauditDays))
+      throw new VisibilityError("conflict", "정기 재진단이 꺼져 있습니다.", 409);
     await checkSeoAuditLimit(ownerId, plan, tx);
     if (
       await tx.seoAudit.count({

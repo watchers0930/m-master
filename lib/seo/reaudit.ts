@@ -4,12 +4,13 @@
 //   frozenConfig.trigger === "schedule" 인 진단에 한해 이 크론이 화면 대신 processAudit(유료 제출 포함)을 부른다. 예산 검사는 claimTasks 그대로.
 // - 비용 상한: 설정 예산(settings.budgetMonthly, 원장 기준 월 합계) + 플랜 월 진단 수 + 도메인당 주기 1회.
 import { prisma } from "@/lib/prisma";
+import { lockOwner } from "@/lib/visibility/queries";
 import { processAudit, runAudit } from "./audit";
 import type { RunInput } from "./plan";
 import type { AuditScope, SeoEngine } from "@/types/seo";
 
-export const REAUDIT_DAYS = [7, 14, 30] as const;
-export type ReauditDays = (typeof REAUDIT_DAYS)[number];
+import { REAUDIT_DAYS, isReauditOn, type ReauditDays } from "./reaudit-days";
+export { REAUDIT_DAYS, type ReauditDays };
 const TEMPLATE_SCOPES: AuditScope[] = ["full", "research"];
 /** 기준이 될 수 있는 진단 상태 — 실패한 진단 설정으로 유료 재진단을 시작하지 않는다(codex 5차 MED). */
 const TEMPLATE_STATUSES = ["completed", "partial"];
@@ -24,11 +25,15 @@ const PASS_BUDGET_MS = 90_000;
 export async function getReauditDays(ownerId: string): Promise<ReauditDays | null> {
   const row = await prisma.setting.findUnique({ where: { ownerId }, select: { seoReauditDays: true } });
   const v = row?.seoReauditDays ?? null;
-  return (REAUDIT_DAYS as readonly number[]).includes(v ?? -1) ? (v as ReauditDays) : null;
+  return isReauditOn(v) ? (v as ReauditDays) : null;
 }
 
 export async function setReauditDays(ownerId: string, days: ReauditDays | null): Promise<ReauditDays | null> {
-  await prisma.setting.upsert({ where: { ownerId }, create: { ownerId, seoReauditDays: days }, update: { seoReauditDays: days } });
+  // 유료 작업 점유(claimTasks)와 같은 소유자 잠금 — '끔'과 제출이 엄격히 앞뒤로 정렬된다(lib/seo/tasks.ts scheduledButDisabled).
+  await prisma.$transaction(async (tx) => {
+    await lockOwner(tx, ownerId);
+    await tx.setting.upsert({ where: { ownerId }, create: { ownerId, seoReauditDays: days }, update: { seoReauditDays: days } });
+  });
   return days;
 }
 
@@ -78,7 +83,7 @@ async function* ownersRotating(now: Date, deadline: number): AsyncGenerator<Enab
 /** 유료 처리 직전에 그 소유자가 지금도 주기를 켜 두었는지(오래된 목록으로 끈 소유자에게 비용을 쓰지 않게, codex 배포 후 HIGH). */
 async function stillEnabled(ownerId: string): Promise<boolean> {
   const row = await prisma.setting.findUnique({ where: { ownerId }, select: { seoReauditDays: true } });
-  return (REAUDIT_DAYS as readonly number[]).includes(row?.seoReauditDays ?? -1);
+  return isReauditOn(row?.seoReauditDays);
 }
 
 async function startDue(now: Date, deadline: number) {
