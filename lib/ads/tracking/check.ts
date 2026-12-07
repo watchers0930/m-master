@@ -34,8 +34,6 @@ export function isTrackingTrusted(check: Pick<TrackingCheck, "status" | "checked
 
 const MAX_KEYS = 5;
 
-/** 실행되지 않는 HTML 주석은 빼고 본다 — 주석·설명에만 있는 스크립트 주소·키로 '설치됨'이 되던 오탐(codex 4차 MED). */
-const stripComments = (html: string) => html.replace(/<!--[\s\S]*?-->/g, " ");
 
 /** 문자열 값 안의 공통키 후보 — 숫자가 섞인 s_ 토큰(일반 단어 s_marketing 제외). */
 const KEY_IN_STRING = /(?:^|[^A-Za-z0-9_])(s_[A-Za-z0-9]{8,40})(?![A-Za-z0-9_])/g;
@@ -46,7 +44,7 @@ const KEY_IN_STRING = /(?:^|[^A-Za-z0-9_])(s_[A-Za-z0-9]{8,40})(?![A-Za-z0-9_])/
  * 공통키를 RSC 페이로드 문자열('"waId":"s_…"')로 싣는다.
  */
 export function classifyTrackingHtml(html: string, wcsKey: string): { status: TrackingStatus; foundKeys: string[] } {
-  const { tags, strings, dataStrings } = scriptEvidence(stripComments(html));
+  const { tags, strings, dataStrings } = scriptEvidence(html);
   const hasScript = tags.some((t) => t.includes(WCS_SCRIPT_HOST)) || strings.some((s) => s.includes(WCS_SCRIPT_HOST));
   const keySet = new Set<string>();
   for (const s of strings.concat(dataStrings)) for (const m of s.matchAll(KEY_IN_STRING)) if (/\d/.test(m[1])) keySet.add(m[1]);
