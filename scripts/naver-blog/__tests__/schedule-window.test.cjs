@@ -194,3 +194,18 @@ test('게시 때 승인·검사 밖 고정 문구를 붙이지 않는다(블로�
   assert.match(read('../../../lib/publish/naver-cafe.ts'), /const htmlBody = buildNaverCafeContent\(opts\.content, \[\]\);/);
   assert.ok(!/footer_appended|서비스 안내 푸터/.test(read('../../../lib/content/publish-payload.ts') + read('../../../app/(dashboard)/content/manage/components/ChannelPayloadPreview.tsx')), '미리보기도 푸터 안내 없음');
 });
+
+test('표는 진짜 표 모듈용 칸 행렬로 — 머리글 칸 수 기준, 빈 칸 보존, 강조 제거, 상한(12-07 대장 지적: 글자 표가 어긋남)', () => {
+  const { tableMatrix } = require('../editor-table.ts');
+  assert.deepEqual(tableMatrix(['| 항목 | 확인 |', '|---|---|', '| 근저당 | **필수** |']), [['항목', '확인'], ['근저당', '필수']]);
+  assert.deepEqual(tableMatrix(['| a | b | c |', '|---|---|---|', '| 1 | | 3 |', '| 4 |']), [['a', 'b', 'c'], ['1', '', '3'], ['4', '', '']], '모자란 칸은 빈 칸');
+  assert.deepEqual(tableMatrix(['| a | b |', '|---|---|', '| 1 | 2 | 3 |']), [['a', 'b'], ['1', '2']], '남는 칸은 버림');
+  const wide = tableMatrix(['|' + Array.from({ length: 12 }, (_, i) => ` h${i} `).join('|') + '|', '|---|', ...Array.from({ length: 40 }, () => '| x |')]);
+  assert.equal(wide[0].length, 8); assert.equal(wide.length, 31, '열 8·행 30(머리글 제외) 상한');
+});
+
+test('발행기 본문은 글자 표가 아니라 표 모듈 함수를 쓴다', () => {
+  const src = fs.readFileSync(path.resolve(__dirname, '../editor-body.ts'), 'utf8');
+  assert.match(src, /import \{ typeTableBlock \} from '\.\/editor-table'/);
+  assert.ok(!/│/.test(fs.readFileSync(path.resolve(__dirname, '../editor-format.ts'), 'utf8')), "옛 '│' 글자 표 제거");
+});

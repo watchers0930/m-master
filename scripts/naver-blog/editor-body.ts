@@ -4,9 +4,10 @@ import * as os from 'os';
 import * as path from 'path';
 import type { Page } from 'playwright';
 import {
-  applyHeadingStyle, typeWithFormatting, typeBlockquote, setTextColor, typeTableBlock, extractTags,
+  applyHeadingStyle, typeWithFormatting, typeBlockquote, setTextColor, extractTags,
   MOD_KEY, COLOR_NORMAL, COLOR_HEADING, focusTextEnd, insertLeadingMarker,
 } from './editor-format';
+import { typeTableBlock } from './editor-table';
 
 // ---------------------------------------------------------------------------
 // 이미지 다운로드 (URL → 임시 파일)

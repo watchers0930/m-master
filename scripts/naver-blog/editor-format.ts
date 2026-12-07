@@ -102,7 +102,6 @@ export const COLOR_NORMAL = '#333333';     // 일반 텍스트 (순흑 대신 �
 export const COLOR_ACCENT = '#1a5276';     // 강조(볼드) — 딥블루
 export const COLOR_HEADING = '#1b2631';    // 소제목(H2/H3) — 진한 남색
 export const COLOR_QUOTE = '#555555';      // 인용문(blockquote) — 회색
-export const COLOR_TABLE_HEAD = '#2c3e50'; // 테이블 헤더 — 다크 블루그레이
 export const COLOR_HIGHLIGHT = '#fff59d';  // 핵심 포인트 — 옅은 노란 형광펜
 
 /** SE 에디터 iframe 내 execCommand로 폰트 색상 변경 */
@@ -142,34 +141,9 @@ export async function clearHighlightColor(page: Page): Promise<void> {
   } catch { /* 배경색 초기화 실패 시 이후 색상 설정으로 보정 */ }
 }
 
-/** 마크다운 테이블을 SE 에디터에서 볼드 헤더 + 줄바꿈 텍스트로 렌더링 */
 /** 표 한 줄의 칸 — 양끝 '|'만 떼고 안쪽 빈 칸은 보존한다(빈 칸을 지우면 뒤 칸이 앞으로 당겨져 열 의미가 바뀜, codex 16차 MED). */
 export function tableCells(row: string): string[] {
   return row.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map(c => c.trim());
-}
-
-export async function typeTableBlock(page: Page, tableLines: string[]): Promise<void> {
-  // 첫 줄: 헤더, 두번째: 구분선, 나머지: 데이터
-  const headers = tableCells(tableLines[0]);
-  const dataRows = tableLines.slice(2).map(tableCells);
-
-  // 헤더 볼드 + 다크 블루그레이
-  await setTextColor(page, COLOR_TABLE_HEAD);
-  await page.keyboard.press(`${MOD_KEY}+b`);
-  await page.keyboard.type(headers.join('  │  '), { delay: 5 });
-  await page.keyboard.press(`${MOD_KEY}+b`);
-  await setTextColor(page, COLOR_NORMAL);
-  await page.keyboard.press('Enter');
-
-  // 구분선
-  await page.keyboard.type('─'.repeat(Math.min(headers.join('  │  ').length, 50)), { delay: 2 });
-  await page.keyboard.press('Enter');
-
-  // 데이터 행 — 일반 색상
-  for (const row of dataRows) {
-    await page.keyboard.type(row.join('  │  '), { delay: 5 });
-    await page.keyboard.press('Enter');
-  }
 }
 
 /** 태그 줄에서 해시태그 추출 */
