@@ -146,6 +146,13 @@ async function claimInTransaction(
 export async function beginExecution(task: SeoTask) {
   await prisma.$transaction(async (tx) => {
     await lockOwner(tx, task.ownerId);
+    // 6-5: 점유 뒤 실제 제출 직전에도 같은 잠금 안에서 확인 — '끔' 전에 점유한 작업이 끈 뒤 제출되던 경로(codex HIGH).
+    // 던지면 executeTask 가 점유를 반납하고(시작 전), 다음 점유 때 관문이 '보내지 않음'으로 닫는다.
+    if (!task.vendorTaskId && !task.resultCheckpoint) {
+      const current = await tx.seoTask.findFirst({ where: { id: task.id, ownerId: task.ownerId }, include: { audit: { select: { frozenConfig: true } } } });
+      if (await scheduledButDisabled(tx, task.ownerId, current?.audit?.frozenConfig))
+        throw new VisibilityError("conflict", "정기 재진단이 꺼져 있어 보내지 않습니다.", 409);
+    }
     const changed = await tx.seoTask.updateMany({
       where: {
         id: task.id,

@@ -8,7 +8,7 @@
 //  - missing      : 둘 다 없다
 //  - unreachable  : 랜딩 페이지를 읽지 못했다(호출부가 정한다)
 import { WCS_SCRIPT_HOST } from "./spec";
-import { stripJsComments } from "./js-comments";
+import { scriptEvidence } from "./script-strings";
 
 export type TrackingStatus = "installed" | "mismatch" | "script_only" | "via_gtm" | "missing" | "unreachable" | "not_configured";
 export type TrackingCheck = { status: TrackingStatus; checkedAt: string; url: string | null; foundKeys: string[] };
@@ -37,28 +37,24 @@ const MAX_KEYS = 5;
 /** 실행되지 않는 HTML 주석은 빼고 본다 — 주석·설명에만 있는 스크립트 주소·키로 '설치됨'이 되던 오탐(codex 4차 MED). */
 const stripComments = (html: string) => html.replace(/<!--[\s\S]*?-->/g, " ");
 
-/**
- * 실행되는 곳만: <script> 태그(속성·본문)와 스크립트 미리 받기(<link rel="preload" as="script">).
- * 설명문(<pre>·<p>)에 적힌 설치 예시는 보지 않는다(codex 5차 MED). 실측 12-06: Next.js(next/script) 사이트는 wcslog.js 를
- * <link rel="preload" … as="script"> 로 싣고 런타임에 실행한다 — 이것을 빼면 운영 베스트라가 '태그 관리자'로 잘못 나온다.
- */
-function scriptParts(html: string): string {
-  const scripts = [...html.matchAll(/(<script\b[^>]*>)([\s\S]*?)(<\/script\s*>)/gi)].map((m) => m[1] + stripJsComments(m[2]) + m[3]);
-  const preloads = [...html.matchAll(/<link\b[^>]*>/gi)].map((m) => m[0]).filter((t) => /\bas=["']?script\b/i.test(t));
-  return [...scripts, ...preloads].join("\n");
-}
+/** 문자열 값 안의 공통키 후보 — 숫자가 섞인 s_ 토큰(일반 단어 s_marketing 제외). */
+const KEY_IN_STRING = /(?:^|[^A-Za-z0-9_])(s_[A-Za-z0-9]{8,40})(?![A-Za-z0-9_])/g;
 
+/**
+ * 판정 근거는 '실행되는 스크립트'뿐이다(script-strings.ts): 태그(src·preload href)와, acorn 으로 읽은 본문의 문자열 값.
+ * 주석·설명문(<pre>·<p>)·ld+json·text/plain 의 글자는 근거가 아니다. 실측 12-06: Next.js 사이트는 wcslog.js 를 preload 링크로,
+ * 공통키를 RSC 페이로드 문자열('"waId":"s_…"')로 싣는다.
+ */
 export function classifyTrackingHtml(html: string, wcsKey: string): { status: TrackingStatus; foundKeys: string[] } {
-  const live = scriptParts(stripComments(html));
-  const hasScript = live.includes(WCS_SCRIPT_HOST);
-  // 숫자가 섞인, 따옴표로 둘러싼 s_ 토큰만 공통키 후보(코드·JSON 안의 문자열 값). 판정은 전체 목록으로 하고, 저장 목록만 자른다.
-  const all = [...new Set([...live.matchAll(/["'`\\](s_[A-Za-z0-9]{8,40})\\*["'`]/g)].map((m) => m[1]))].filter((k) => /\d/.test(k));
+  const { tags, strings } = scriptEvidence(stripComments(html));
+  const hasScript = tags.some((t) => t.includes(WCS_SCRIPT_HOST)) || strings.some((s) => s.includes(WCS_SCRIPT_HOST));
+  const all = [...new Set(strings.flatMap((s) => [...s.matchAll(KEY_IN_STRING)].map((m) => m[1])))].filter((k) => /\d/.test(k));
   const foundKeys = all.includes(wcsKey) ? [wcsKey, ...all.filter((k) => k !== wcsKey)].slice(0, MAX_KEYS) : all.slice(0, MAX_KEYS);
   if (hasScript && all.includes(wcsKey)) return { status: "installed", foundKeys };
   if (hasScript && all.length > 0) return { status: "mismatch", foundKeys };
   if (hasScript) return { status: "script_only", foundKeys };
   // 태그 관리자 컨테이너(gtm.js)만 — gtag.js(구글 애널리틱스)는 네이버 스크립트를 실을 수 없다(독립 검토 MED).
-  if (/googletagmanager\.com\/gtm\.js/.test(live)) return { status: "via_gtm", foundKeys };
+  if ([...tags, ...strings].some((t) => /googletagmanager\.com\/gtm\.js/.test(t))) return { status: "via_gtm", foundKeys };
   return { status: "missing", foundKeys };
 }
 
