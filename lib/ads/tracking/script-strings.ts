@@ -56,6 +56,29 @@ const stripAscii = (v: string) => {
 export const SCRIPT_PARSE_MAX = 96 * 1024;
 export const PAGE_PARSE_BUDGET = 256 * 1024;
 
+/**
+ * 태그 하나의 속성 수 상한 — parse5 토크나이저는 중복 속성 확인이 속성 수의 제곱이라(codex 실측: 6만 개·409KB 에 16초)
+ * 토큰화 전에 선형으로 세어 넘으면 분석하지 않는다(정상 페이지의 태그는 많아야 수십 개). 원문 요소 안 '<' 는 대충 세도 상한이 넉넉해 영향 없음.
+ */
+export const MAX_ATTRS_PER_TAG = 512;
+export function tooManyAttributes(html: string): boolean {
+  let inTag = false, quote = 0, count = 0, prevSpace = false;
+  for (let i = 0; i < html.length; i++) {
+    const c = html.charCodeAt(i);
+    if (!inTag) {
+      if (c === 60 /* < */) { const n = html.charCodeAt(i + 1); if ((n >= 65 && n <= 90) || (n >= 97 && n <= 122)) { inTag = true; count = 0; prevSpace = false; } }
+      continue;
+    }
+    if (quote) { if (c === quote) quote = 0; continue; }
+    if (c === 34 || c === 39) { quote = c; continue; }
+    if (c === 62 /* > */) { inTag = false; continue; }
+    const space = c === 9 || c === 10 || c === 12 || c === 13 || c === 32 || c === 47 /* / */;
+    if (prevSpace && !space && c !== 61 /* = */ && ++count > MAX_ATTRS_PER_TAG) return true;
+    prevSpace = space;
+  }
+  return false;
+}
+
 // 원문(raw text)으로 읽어야 하는 요소 — 트리 생성기가 하던 토크나이저 상태 전환을 표준대로 대신한다.
 const RAW_MODE: Record<string, number> = {
   script: TokenizerMode.SCRIPT_DATA, style: TokenizerMode.RAWTEXT, xmp: TokenizerMode.RAWTEXT, iframe: TokenizerMode.RAWTEXT,
@@ -71,7 +94,8 @@ type CharTok = { chars: string };
  * type·id 위조, 따옴표 안 '>', 문자 참조, 닫는 태그 없는 입력의 제곱 시간이 났다(codex MED). 트리 생성(parse)은 깊이 중첩된 요소에서
  * 제곱 시간이 나므로(codex HIGH: <div>×40만) 쓰지 않는다 — 토큰만 받아 선형 시간. 주석·<template> 안은 제외.
  */
-export function scriptEvidence(html: string): ScriptEvidence {
+export function scriptEvidence(html: string): ScriptEvidence | null {
+  if (tooManyAttributes(html)) return null; // 비정상 페이지 — 분석하지 않는다(판정 불가)
   const tags: string[] = [], strings: string[] = [], dataStrings: string[] = [];
   let templateDepth = 0, foreignDepth = 0, selectDepth = 0, budget = PAGE_PARSE_BUDGET;
   let open: { attrs: Attr[]; text: string } | null = null; // 지금 읽는 <script>
