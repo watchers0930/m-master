@@ -40,7 +40,21 @@ function jsonStrings(text: string, out: string[]): void {
 /** tags 는 실행되는 스크립트의 주소(src·preload href), strings 는 본문 문자열 값, dataStrings 는 Next.js 데이터(__NEXT_DATA__) 문자열 — 키 후보로만. */
 export type ScriptEvidence = { tags: string[]; strings: string[]; dataStrings: string[] };
 
-const stripAscii = (v: string) => v.replace(/^[\t\n\f\r ]+|[\t\n\f\r ]+$/g, "");
+// 정규식 대신 양끝을 직접 훑는다 — 끝 공백 정규식은 긴 중간 공백에서 제곱 시간이었다(codex 최종 HIGH).
+const isAsciiSpace = (c: number) => c === 9 || c === 10 || c === 12 || c === 13 || c === 32;
+const stripAscii = (v: string) => {
+  let a = 0, b = v.length;
+  while (a < b && isAsciiSpace(v.charCodeAt(a))) a++;
+  while (b > a && isAsciiSpace(v.charCodeAt(b - 1))) b--;
+  return v.slice(a, b);
+};
+
+/**
+ * JS 해석 분량 상한 — acorn 은 같은 범위의 선언이 많으면 제곱 시간이라(codex 최종 HIGH: 2MB 에 48초), 파서 내부와 무관하게 최악 시간을 묶는다.
+ * 스크립트 하나 96KB·페이지 합계 256KB 까지만 해석하고, 넘는 스크립트는 근거로 쓰지 않는다(보수적). 실측 12-06 운영 베스트라: 키가 든 스크립트 65KB·합계 66KB.
+ */
+export const SCRIPT_PARSE_MAX = 96 * 1024;
+export const PAGE_PARSE_BUDGET = 256 * 1024;
 
 // 원문(raw text)으로 읽어야 하는 요소 — 트리 생성기가 하던 토크나이저 상태 전환을 표준대로 대신한다.
 const RAW_MODE: Record<string, number> = {
@@ -59,7 +73,7 @@ type CharTok = { chars: string };
  */
 export function scriptEvidence(html: string): ScriptEvidence {
   const tags: string[] = [], strings: string[] = [], dataStrings: string[] = [];
-  let templateDepth = 0;
+  let templateDepth = 0, foreignDepth = 0, selectDepth = 0, budget = PAGE_PARSE_BUDGET;
   let open: { attrs: Attr[]; text: string } | null = null; // 지금 읽는 <script>
   const finish = () => {
     if (!open) return;
@@ -69,24 +83,35 @@ export function scriptEvidence(html: string): ScriptEvidence {
     if (JSON_TYPES.has(type)) { if (attr("id") === "__NEXT_DATA__") jsonStrings(open.text, dataStrings); }
     else if (JS_TYPES.has(type)) {
       tags.push(attr("src") ?? "");
-      jsStrings(open.text, type === "module" ? "module" : "script", strings);
+      if (open.text.length <= SCRIPT_PARSE_MAX && open.text.length <= budget) {
+        budget -= open.text.length;
+        jsStrings(open.text, type === "module" ? "module" : "script", strings);
+      }
     }
     open = null;
   };
   const tokenizer: Tokenizer = new Tokenizer({ sourceCodeLocationInfo: false }, {
     onStartTag: (t: TagTok) => {
       const name = t.tagName;
+      // SVG·MathML(외래 내용) 안에서는 HTML 원문 요소 규칙·template 이 적용되지 않는다(codex 최종 MED)
+      if ((name === "svg" || name === "math") && !t.selfClosing) { foreignDepth++; return; }
+      if (foreignDepth > 0) return;
+      if (name === "select") selectDepth++;
       if (name === "template") { templateDepth++; return; }
       if (name === "link" && templateDepth === 0) {
         const as = t.attrs.find((a) => a.name === "as")?.value ?? "";
         // Next.js(next/script)는 wcslog.js 를 <link rel="preload" as="script"> 로 싣고 런타임에 실행한다(12-06 실측).
         if (stripAscii(as).toLowerCase() === "script") tags.push(t.attrs.find((a) => a.name === "href")?.value ?? "");
       }
+      // HTML 요소의 자기 닫힘 표시(<textarea/>)는 무시된다(표준) — 원문 상태 전환은 그대로. select 안의 noscript 는 무시된다.
       const mode = RAW_MODE[name];
-      if (mode !== undefined && !t.selfClosing) tokenizer.state = mode;
+      if (mode !== undefined && !(name === "noscript" && selectDepth > 0)) tokenizer.state = mode;
       if (name === "script" && templateDepth === 0) open = { attrs: t.attrs, text: "" };
     },
     onEndTag: (t: TagTok) => {
+      if ((t.tagName === "svg" || t.tagName === "math") && foreignDepth > 0) { foreignDepth--; return; }
+      if (foreignDepth > 0) return;
+      if (t.tagName === "select" && selectDepth > 0) selectDepth--;
       if (t.tagName === "template" && templateDepth > 0) templateDepth--;
       if (t.tagName === "script") finish();
     },
