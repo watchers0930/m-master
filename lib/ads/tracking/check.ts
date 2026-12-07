@@ -46,9 +46,11 @@ const KEY_IN_STRING = /(?:^|[^A-Za-z0-9_])(s_[A-Za-z0-9]{8,40})(?![A-Za-z0-9_])/
  * 공통키를 RSC 페이로드 문자열('"waId":"s_…"')로 싣는다.
  */
 export function classifyTrackingHtml(html: string, wcsKey: string): { status: TrackingStatus; foundKeys: string[] } {
-  const { tags, strings } = scriptEvidence(stripComments(html));
+  const { tags, strings, dataStrings } = scriptEvidence(stripComments(html));
   const hasScript = tags.some((t) => t.includes(WCS_SCRIPT_HOST)) || strings.some((s) => s.includes(WCS_SCRIPT_HOST));
-  const all = [...new Set(strings.flatMap((s) => [...s.matchAll(KEY_IN_STRING)].map((m) => m[1])))].filter((k) => /\d/.test(k));
+  const keySet = new Set<string>();
+  for (const s of strings.concat(dataStrings)) for (const m of s.matchAll(KEY_IN_STRING)) if (/\d/.test(m[1])) keySet.add(m[1]);
+  const all = [...keySet];
   const foundKeys = all.includes(wcsKey) ? [wcsKey, ...all.filter((k) => k !== wcsKey)].slice(0, MAX_KEYS) : all.slice(0, MAX_KEYS);
   if (hasScript && all.includes(wcsKey)) return { status: "installed", foundKeys };
   if (hasScript && all.length > 0) return { status: "mismatch", foundKeys };
