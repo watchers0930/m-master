@@ -28,7 +28,9 @@ export function findLegalClaims(text: string): { text: string; sentence: string 
   const out: { text: string; sentence: string }[] = [];
   const seen = new Set<string>();
   for (const sentence of text.replace(/\r/g, '').split(/\n+|(?<=[!?。])\s*|(?<=다\.)\s+|(?<=[.)])\s+(?=\S)/u)) {
-    const s = sentence.replace(/^[#>*\-\s\d.)]+/u, '').replace(/\*\*/g, '').trim();
+    // 굵게 표시(**)를 먼저 지우고, 앞머리의 마크다운 기호와 목록 번호(1. 2) 등 — 뒤가 숫자·점이 아님)만 지운다.
+    // 숫자를 통째로 지우면 '2023년 4월…'이 '년 4월…'이 된다(12-10 운영 대조 거짓 지적). '1.5배'·'12.31.'은 번호가 아니다.
+    const s = sentence.replace(/\*\*/g, '').replace(/^(?:[#>*\-\s]|\d{1,2}[.)](?![\d.]))+/u, '').trim();
     if (s.length < 6 || seen.has(s)) continue;
     const flat = squash(s);
     const article = s.match(ARTICLE)?.[0];

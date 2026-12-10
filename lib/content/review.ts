@@ -112,7 +112,7 @@ async function recheckFacts(tx: Prisma.TransactionClient, ownerId: string,
   if (imageText === null) return { ...FACT_CHECK_FAILED };
   // 저장된 제목·태그는 AI가 만든 것일 수 있으므로 근거가 아니라 검사 대상이다(codex 2차 HIGH-4). 근거는 생성 때 저장한 숫자뿐.
   return checkContentFacts({
-    text: [next.topic, next.text, next.keywords.join(' ')].join('\n\n'), evidence: '', topic: '', keywords: [],
+    text: [next.topic, next.text].join('\n\n'), tags: next.keywords, evidence: '', topic: '', keywords: [],
     imageText,
     brandGuide: (setting?.brandGuide ?? {}) as Record<string, unknown>,
     brandVoice: isBrandVoiceChannel(row.channel),

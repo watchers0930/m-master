@@ -131,7 +131,7 @@ export async function convertContent(ownerId: string, id: string, body: unknown)
   // 5) DB insert — 새 채널의 contents row
   // 자동 생성(또는 미승인) 원본의 파생물은 auto(pending_review)로 남는다 — 변환으로 검토를 우회하지 못하게.
   const newRow = await persistGeneratedContent({ origin: derivedOrigin(source),
-      factCheck: checkContentFacts({ text: [source.topic, captionText, (source.keywords ?? []).join(' ')].join('\n\n'), imageText,
+      factCheck: checkContentFacts({ text: [source.topic, captionText].join('\n\n'), tags: (source.keywords as string[] | null) ?? [], imageText,
         brandGuide, brandVoice: isBrandVoiceChannel(channel), ...derivedFactInput(source) }), parentContentId: id,
       ownerId,
       channel,

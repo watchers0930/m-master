@@ -5,7 +5,10 @@
 //   재검토 N2(빈 응답 교착 해소): 빈 묶음은 그 묶음의 **모든** 캠페인이 같은 실행의 완전한 목록에서 꺼져 있고(isCampaignOff)
 //   editTm이 오늘 KST 0시 전(오늘 켜지거나 수정·생성되지 않음 = 오늘 노출·비용이 생길 수 없음)일 때만 0원. 하나라도 켜짐·오늘 수정·
 //   editTm 없음/파싱 불가면 그대로 spend_unknown. 감시·대장 켜기·재개가 모두 이 함수를 쓰므로 규칙은 여기 한 곳에만 둔다.
-//   ⚠️ 미확인(Task 13 실측: 노출·클릭 0인 캠페인이 /stats 응답에 행으로 오는지, 빠지는지 확인하고 이 주석·코드를 좁힌다).
+// - 조회 항목은 노출·클릭·비용 3개(SPEND_FIELDS). 12-10 운영 실측 3회: 같은 시각 같은 캠페인을 salesAmt 하나만 물으면 data:[],
+//   impCnt·clkCnt를 함께 물으면 행이 왔다(노출 9·31, 비용 0) — 네이버는 '요청한 항목이 전부 0인 행'을 빼는 것으로 보인다(문서 미확인).
+//   비용만 물으면 노출은 있고 비용 0원인 켜진 캠페인이 빈 응답 → spend_unknown → 감시 경고가 났다. 비용은 클릭에서만 생기고
+//   클릭은 노출에서만 생기므로 노출을 같이 물으면, 노출이 하나라도 있으면 행이 온다. 노출 0이면 여전히 빈 응답(위 규칙 그대로).
 // - ⚠️ /stats 여러 id 형식은 미확인이다. NaverAdsQuery는 배열 값이 없어(Task 3) 쉼표로 이은 ids 하나로 보낸다. 형식은 statsQuery 한 곳에만 둔다.
 import type { AdAccount } from "@prisma/client";
 import type { NaverAdsClient, NaverAdsQuery } from "@/lib/external/naver-searchad";
@@ -15,6 +18,8 @@ import { kstDate, kstDayStart } from "./alerts";
 import { AdsHttpError } from "./http";
 
 export const STATS_ID_CHUNK = 50;
+/** 오늘 비용 조회 항목 — 비용만 물으면 0원 행이 빠진다(위 주석, 12-10 실측) */
+export const SPEND_FIELDS = ["impCnt", "clkCnt", "salesAmt"] as const;
 
 /** 여러 id 질의 값(단일 출처): 쉼표로 잇는다. /stats·/ncc/keywords?ids·/ncc/ads?ids가 같이 쓴다. ⚠️ 형식 Task 13 실측 대상. */
 export function idsParam(ids: readonly string[]): string {
@@ -22,7 +27,7 @@ export function idsParam(ids: readonly string[]): string {
 }
 
 /** /stats 질의 형식(단일 출처). ids = 쉼표 구분, fields·timeRange = JSON 문자열(KST 날짜 하루). 성과 수집(sync-stats)은 fields를 넘긴다. */
-export function statsQuery(ids: readonly string[], kstDay: string, fields: readonly string[] = ["salesAmt"]): NaverAdsQuery {
+export function statsQuery(ids: readonly string[], kstDay: string, fields: readonly string[] = SPEND_FIELDS): NaverAdsQuery {
   return { ids: idsParam(ids), fields: JSON.stringify(fields), timeRange: JSON.stringify({ since: kstDay, until: kstDay }) };
 }
 

@@ -51,7 +51,12 @@ export async function runLegalReview(ownerId: string, id: string, llm?: LegalRev
   try {
     result = await reviewLegalSentences(llm ?? getClient(), sentences, facts);
   } catch (error) {
-    console.error('[legal-review] 대조 실패', { type: error instanceof Error ? error.name : 'unknown' });
+    // 원인을 남긴다 — 12-10 운영은 type 'Error' 만 남아 크레딧 소진(429 insufficient_quota)을 로컬 재현으로 찾았다.
+    // OpenAI 오류의 상태·코드·메시지와 자체 검증 오류(legal_review_*) 메시지만, 길이를 잘라 남긴다(요청 본문·헤더는 남기지 않음, 401 메시지의 키 조각은 가림).
+    const e = error as { name?: unknown; status?: unknown; code?: unknown; message?: unknown } | null;
+    console.error('[legal-review] 대조 실패', { type: typeof e?.name === 'string' ? e.name : 'unknown',
+      status: typeof e?.status === 'number' ? e.status : undefined, code: typeof e?.code === 'string' ? e.code : undefined,
+      message: typeof e?.message === 'string' ? e.message.replace(/sk-[\w*-]+/gu, 'sk-***').slice(0, 200) : undefined });
     await prisma.$executeRaw`UPDATE contents SET fact_check = fact_check - 'legal_review_pending'
       WHERE id = ${id} AND owner_id = ${ownerId} AND (fact_check -> 'legal_review_pending' ->> 'version') = ${version}`;
     throw new VisibilityError('legal_review_unavailable', '법률 대조를 하지 못했습니다. 잠시 후 다시 시도하세요.', 503);

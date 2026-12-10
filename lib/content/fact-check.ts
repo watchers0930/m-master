@@ -17,6 +17,9 @@ export interface FactCheckInput {
   supportedKeys?: string[];
   /** 카드 이미지에 그려진 글 — 캡션에는 없지만 독자가 보는 주장이다(codex 2차 HIGH-3). */
   imageText?: string;
+  /** 저장된 태그(AI가 만든 것일 수 있음) — 숫자·금지 주장 검사 대상이다(codex 2차 HIGH-4). 문장이 아니라 낱말 목록이라 법률 문장
+   *  추출에서는 뺀다(12-10: 태그를 이은 줄이 법률 문장으로 잡혀 대조 AI 에 넘어갔다). */
+  tags?: string[];
 }
 
 export const SUPPORTED_KEYS_MAX = 2000;
@@ -82,7 +85,8 @@ export function checkContentFacts(input: FactCheckInput): FactCheckResult {
     if ((input.imageText?.length ?? 0) > IMAGE_TEXT_MAX) return { ...result, error: 'fact_check_failed' };
     if (input.imageText) result.image_text = input.imageText;
     // 제목과 카드 글도 독자가 보는 주장이다 — 본문과 같은 규칙으로 검사한다(codex 2차 HIGH-3·4).
-    const text = normalizeNumericText([input.topic, input.text, input.imageText ?? ''].join('\n\n'));
+    const tagLine = (input.tags ?? []).join(' ');
+    const text = normalizeNumericText([input.topic, input.text, tagLine, input.imageText ?? ''].join('\n\n'));
     // 문단 = 빈 줄로 나뉜 덩어리. 줄바꿈 하나로는 브랜드 문맥이 끊기지 않는다(codex HIGH-3).
     for (const paragraph of text.split(/\n[ \t]*\n/u).filter(item => item.trim())) {
       const brandParagraph = !!input.brandVoice || SERVICE_VOICE.test(paragraph)
@@ -116,7 +120,7 @@ export function checkContentFacts(input: FactCheckInput): FactCheckResult {
         result.forbidden_hits.push({ text: feature.text, sentence: context, kind: 'not_supported' });
       }
     }
-    const legal = findLegalClaims(text);
+    const legal = findLegalClaims(normalizeNumericText([input.topic, input.text, input.imageText ?? ''].join('\n\n')));
     if (legal.length) result.legal_claims = legal;
     return result;
   } catch {

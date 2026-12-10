@@ -29,7 +29,7 @@ export async function deriveCafeContent(ownerId: string, parentContentId: string
     // 부모의 카드 이미지를 그대로 복사하므로 카드 글도 함께 검사·보존한다(codex 4차 MED-4).
     const imageText = savedCardText(parent.bodyImageUrls, parent.factCheck);
     const factCheck = imageText === null ? { ...FACT_CHECK_FAILED } : checkContentFacts({
-      text: [converted.seoTitle ?? parent.topic, converted.text, (converted.seoTags ?? parent.keywords).join(' ')].join('\n\n'),
+      text: [converted.seoTitle ?? parent.topic, converted.text].join('\n\n'), tags: converted.seoTags ?? parent.keywords,
       imageText, brandGuide, ...derivedFactInput(parent) });
     const child = await prisma.$transaction(async tx => {
       const child = await createContentRecord(tx, { origin: 'auto', factCheck, ownerId, parentContentId, channel: 'naver_cafe',
