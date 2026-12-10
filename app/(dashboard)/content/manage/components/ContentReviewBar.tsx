@@ -7,6 +7,7 @@ import { useContentReview, type ReviewNotice } from '@/hooks/useContentReview';
 import type { ContentDetail, ReviewDecision } from '@/types/content-review';
 import { REVIEW_LABEL } from './ReviewBadge';
 import FactCheckNotice from './FactCheckNotice';
+import LegalReviewNotice from './LegalReviewNotice';
 
 const REASON_MAX = 500;
 
@@ -67,6 +68,7 @@ export default function ContentReviewBar({ content }: { content: ContentDetail }
       </div>
 
       <FactCheckNotice factCheck={content.fact_check} />
+      <LegalReviewNotice contentId={content.id} factCheck={content.fact_check} autoRun={rs === 'pending_review'} />
 
       {rejecting && rs === 'pending_review' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>

@@ -9,6 +9,7 @@ import type {
   ContentDetail, ContentPatchBody, ConvertChannel, PublishChannel,
   ReviewBody, ReviewListQuery, ReviewResult,
 } from '@/types/content-review';
+import type { LegalReview } from '@/types/content-fact-check';
 
 const BASE = '/api/content';
 
@@ -114,6 +115,11 @@ export async function recordBlogPublished(id: string, url: string): Promise<{ id
 }
 export async function undoBlogPublished(id: string): Promise<{ id: string }> {
   return request<{ id: string }>(`${BASE}/${encodeURIComponent(id)}/blog-published`, { method: 'DELETE' });
+}
+
+/** 법률 문장을 법률 사실표와 대조(30~50초). 대조할 문장이 없으면 null. */
+export async function reviewLegalClaims(id: string): Promise<LegalReview | null> {
+  return request<LegalReview | null>(`${BASE}/${encodeURIComponent(id)}/legal-review`, { method: 'POST' });
 }
 
 // ── 채널 변환 (POST /api/content/[id]/convert) — 기존 계약 ───────────

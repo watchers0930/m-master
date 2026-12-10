@@ -15,6 +15,27 @@ export interface FactCheckResult {
   image_text?: string;
   /** 법률·제도 설명 문장 — 맞고 틀림은 판정하지 않고 사람이 법령 원문과 대조한다(lib/content/legal-claims.ts). */
   legal_claims?: FactCheckHit[];
+  /** 법률 문장을 법률 사실표와 대조한 결과(AI, 표시 전용) — version=대조 입력(문장·사실표·모델) 해시. 수정 재검사 때 사라진다. */
+  legal_review?: LegalReview;
+  /** 법률 대조 진행 중 표시(동시 요청 방지) */
+  legal_review_pending?: { version: string; started_at: string };
+}
+
+export interface LegalReviewItem {
+  sentence: string;
+  verdict: 'conflict' | 'not_covered';
+  fact_ids: string[];
+  reason: string;
+  fix: string;
+}
+
+export interface LegalReview {
+  version: string;
+  model: string;
+  checked_at: string;
+  /** 대조한 법률 문장 수(일치한 문장은 items 에 없다) */
+  checked: number;
+  items: LegalReviewItem[];
 }
 
 export interface BrandFact {
