@@ -2,6 +2,7 @@ import { extractNumbers, normalizeNumericText } from './fact-numbers';
 import { brandFactEvidence, brandNames, readBrandFacts } from '@/lib/settings/brand-facts';
 import { factCheckResultSchema } from '@/schemas/content-fact-check';
 import type { FactCheckResult } from '@/types/content-fact-check';
+import { findLegalClaims } from './legal-claims';
 
 export interface FactCheckInput {
   text: string;
@@ -50,6 +51,7 @@ export function derivedFactInput(parent: { textBody: string | null; reviewStatus
 
 export function requiresFactReview(result: FactCheckResult): boolean {
   return !!result.error || result.unsupported_numbers.length > 0 || result.forbidden_hits.length > 0
+    || (result.legal_claims?.length ?? 0) > 0 // 법률 설명은 AI 검수 점수로 못 거른다(12-11 초안 법률 92점) — 사람이 본다
     || result.warnings.includes('brand_facts_invalid');
 }
 
@@ -111,6 +113,8 @@ export function checkContentFacts(input: FactCheckInput): FactCheckResult {
         result.forbidden_hits.push({ text: feature.text, sentence: context, kind: 'not_supported' });
       }
     }
+    const legal = findLegalClaims(text);
+    if (legal.length) result.legal_claims = legal;
     return result;
   } catch {
     return { ...FACT_CHECK_FAILED };

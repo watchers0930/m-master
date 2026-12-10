@@ -9,7 +9,7 @@ import type { FactCheckResult } from '@/types/content-fact-check';
 const PREVIEW = 3;
 
 const KIND_LABEL: Record<FactCheckIssueKind, string> = {
-  number: '근거 없는 수치', not_supported: '미지원 기능', forbidden_claims: '금지 주장',
+  number: '근거 없는 수치', not_supported: '미지원 기능', forbidden_claims: '금지 주장', legal: '법률 확인',
 };
 
 const WARNING_TEXT: Record<FactCheckResult['warnings'][number], string> = {
@@ -33,7 +33,7 @@ export default function FactCheckNotice({ factCheck }: { factCheck: FactCheckRes
   if (view.total === 0) {
     return (
       <>
-        <p style={{ fontSize: 11, color: 'var(--green-700)', margin: 0 }}>사실 검사: 근거 없는 수치·금지 주장 없음</p>
+        <p style={{ fontSize: 11, color: 'var(--green-700)', margin: 0 }}>사실 검사: 근거 없는 수치·금지 주장·법률 설명 없음</p>
         {warnings}
       </>
     );
@@ -46,7 +46,7 @@ export default function FactCheckNotice({ factCheck }: { factCheck: FactCheckRes
     <div role="alert" style={{ display: 'flex', flexDirection: 'column', gap: 6, padding: '8px 10px', borderRadius: 6, border: '1px solid #fde68a', background: '#fffbeb' }}>
       <span style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--amber-700)' }}>
         근거 확인 필요 {view.total}건
-        <span style={{ fontWeight: 400, marginLeft: 6 }}>— 제공 자료·브랜드 사실표에 없는 내용입니다. 출처를 확인한 뒤 승인하세요.</span>
+        <span style={{ fontWeight: 400, marginLeft: 6 }}>— 제공 자료·브랜드 사실표에 없는 내용이거나 법률 설명입니다. 출처(법률은 국가법령정보센터 원문)를 확인한 뒤 승인하세요.</span>
       </span>
       <ul id="fact-check-issues" style={{ margin: 0, paddingLeft: 16, display: 'flex', flexDirection: 'column', gap: 4 }}>
         {shown.map((it, i) => (

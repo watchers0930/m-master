@@ -6,7 +6,7 @@
 import { useMemo } from 'react';
 import type { FactCheckResult } from '@/types/content-fact-check';
 
-export type FactCheckIssueKind = 'number' | 'not_supported' | 'forbidden_claims';
+export type FactCheckIssueKind = 'number' | 'not_supported' | 'forbidden_claims' | 'legal';
 export type FactCheckIssue = { kind: FactCheckIssueKind; text: string; sentence: string };
 
 export type FactCheckView =
@@ -25,6 +25,7 @@ export function toFactCheckView(fc: FactCheckResult | null | undefined): FactChe
   const issues: FactCheckIssue[] = [
     ...fc.forbidden_hits.map((h) => ({ kind: h.kind, text: h.text, sentence: h.sentence })),
     ...fc.unsupported_numbers.map((h) => ({ kind: 'number' as const, text: h.text, sentence: h.sentence })),
+    ...(Array.isArray(fc.legal_claims) ? fc.legal_claims : []).map((h) => ({ kind: 'legal' as const, text: h.text, sentence: h.sentence })),
   ];
   return {
     state: 'checked',

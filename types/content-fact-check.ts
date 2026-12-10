@@ -13,6 +13,8 @@ export interface FactCheckResult {
   supported_keys?: string[];
   /** 생성 때 카드 이미지에 그린 글(수정 재검사용). */
   image_text?: string;
+  /** 법률·제도 설명 문장 — 맞고 틀림은 판정하지 않고 사람이 법령 원문과 대조한다(lib/content/legal-claims.ts). */
+  legal_claims?: FactCheckHit[];
 }
 
 export interface BrandFact {
