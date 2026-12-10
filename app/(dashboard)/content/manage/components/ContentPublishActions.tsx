@@ -8,6 +8,7 @@ import type { AbTestMeasureDays } from '@/types/db';
 import { usePublishContent } from '@/hooks/usePublishContent';
 import { ConvertBtn } from '@/app/(dashboard)/content/create/components/ContentPreview';
 import type { ContentDetail, PublishBlockReason, PublishChannel } from '@/types/content-review';
+import BlogPublishedRecord from './BlogPublishedRecord';
 
 const BLOCK_TEXT: Record<PublishBlockReason, string> = {
   not_approved: '승인 후 발행할 수 있습니다',
@@ -42,6 +43,7 @@ export default function ContentPublishActions({ content }: { content: ContentDet
 
   return (
     <>
+      <BlogPublishedRecord content={content} />
       {abError && (
         <div style={{ padding: '6px 16px', background: '#fef2f2', borderTop: '1px solid #fecaca', color: '#dc2626', fontSize: 11 }}>{abError}</div>
       )}
@@ -82,7 +84,7 @@ export default function ContentPublishActions({ content }: { content: ContentDet
             <ConvertBtn channel="facebook"  contentId={content.id} disabled={converting !== undefined} loading={converting === 'facebook'}  onClick={convert} />
             <a
               href={`/api/content/${content.id}/download`}
-              title="HTML 파일로 다운로드"
+              title="네이버 블로그에 붙여 넣을 HTML 파일(소제목·사진 포함)"
               style={{
                 padding: '8px 14px', borderRadius: 6, border: '1px solid var(--blue-400)', background: 'var(--blue-400)',
                 color: '#fff', fontSize: 12, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit',

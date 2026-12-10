@@ -1,11 +1,10 @@
-// lib/publish/blog-html.ts — 블로그 HTML export 생성
-// plan.md S4.4: blog_{YYYYMMDD}_{slug}.html, og/meta/thumbnail 포함, UTF-8
+// lib/publish/blog-html.ts — 블로그 '붙여넣기용 HTML' 파일(콘텐츠 관리 'HTML 다운로드')
+// 네이버 블로그는 대장이 직접 게시한다(자동 로그인·게시는 네이버 약관이 금지 — policy.naver.com 이용약관, 12-10 확인).
+// 이 파일을 브라우저로 열어 점선 안 본문을 복사 → 블로그 글쓰기에 붙여 넣는다. 본문 변환은 naver-blog-html.ts 하나만 쓴다.
 
 import { prisma } from '@/lib/prisma';
+import { extractBodyTags, markdownToBlogHtml } from './naver-blog-html';
 
-// ----------------------------------------------------------------
-// slug 생성 (한글 포함 topic -> URL 안전 slug)
-// ----------------------------------------------------------------
 function toSlug(topic: string): string {
   return topic
     .toLowerCase()
@@ -14,19 +13,11 @@ function toSlug(topic: string): string {
     .slice(0, 60);
 }
 
-// ----------------------------------------------------------------
-// YYYYMMDD 날짜 문자열
-// ----------------------------------------------------------------
 function formatDate(date: Date): string {
-  const y = date.getFullYear();
-  const m = String(date.getMonth() + 1).padStart(2, '0');
-  const d = String(date.getDate()).padStart(2, '0');
-  return `${y}${m}${d}`;
+  const kst = new Date(date.getTime() + 9 * 3600000);
+  return kst.toISOString().slice(0, 10).replace(/-/g, '');
 }
 
-// ----------------------------------------------------------------
-// HTML 이스케이프
-// ----------------------------------------------------------------
 function escHtml(str: string): string {
   return str
     .replace(/&/g, '&amp;')
@@ -36,29 +27,18 @@ function escHtml(str: string): string {
     .replace(/'/g, '&#39;');
 }
 
-// ----------------------------------------------------------------
-// 본문 텍스트 -> HTML 단락 변환 (본문 내 [이미지: 설명] 마커를 <figure><img>로 치환)
-// ----------------------------------------------------------------
-function textToHtml(text: string, bodyImageUrls: string[] = []): string {
-  let imgIdx = 0;
-  return text
-    .split(/\n{2,}/)
-    .map((para) => {
-      const trimmed = para.trim();
-      // 단락이 [이미지: 설명] 패턴이면 figure로 치환
-      const imgMatch = trimmed.match(/^\[이미지:\s*(.+?)\]\s*$/);
-      if (imgMatch) {
-        const desc = imgMatch[1];
-        const url = bodyImageUrls[imgIdx++];
-        if (url) {
-          return `<figure><img src="${escHtml(url)}" alt="${escHtml(desc)}" style="max-width:100%;height:auto;border-radius:8px;display:block;margin:0 auto;"><figcaption style="font-size:0.85em;color:#666;text-align:center;font-style:italic;margin-top:0.3em;">${escHtml(desc)}</figcaption></figure>`;
-        }
-        // URL 없으면 주석 처리 (HTML 외부 노출 X)
-        return `<!-- [이미지: ${escHtml(desc)}] -->`;
-      }
-      return `<p>${escHtml(trimmed).replace(/\n/g, '<br>')}</p>`;
-    })
-    .join('\n');
+/** 태그 후보: 키워드 중 2자 이상·문장부호로 끝나지 않는 것만, 공백 제거·중복 제거, 최대 10개(네이버 태그 칸 기준). */
+export function tagCandidates(keywords: string[]): string[] {
+  const seen = new Set<string>();
+  const tags: string[] = [];
+  for (const k of keywords) {
+    const tag = k.replace(/^#/, '').replace(/\s+/g, '').trim();
+    if (tag.length < 2 || /[:;,.!?]$/.test(tag) || seen.has(tag)) continue;
+    seen.add(tag);
+    tags.push(tag);
+    if (tags.length === 10) break;
+  }
+  return tags;
 }
 
 export interface BlogHtmlResult {
@@ -66,79 +46,54 @@ export interface BlogHtmlResult {
   filename: string;
 }
 
+/** 호출부(다운로드 라우트)가 소유권을 확인한 뒤 부른다. */
 export async function generateBlogHtml(contentId: string): Promise<BlogHtmlResult> {
-  // contents 조회
   const content = await prisma.content.findUnique({
     where: { id: contentId },
-    select: {
-      id: true,
-      topic: true,
-      textBody: true,
-      imageUrl: true,
-      bodyImageUrls: true,
-      keywords: true,
-      channel: true,
-      createdAt: true,
-    },
+    select: { topic: true, textBody: true, bodyImageUrls: true, keywords: true, channel: true },
   });
-
   if (!content || content.channel !== 'blog') {
     throw new Error(`content 조회 실패: id=${contentId}, channel=blog`);
   }
 
-  const now = new Date();
-  const dateStr = formatDate(now);
-  const slug = toSlug(content.topic);
-  const filename = `blog_${dateStr}_${slug}.html`;
-
+  const filename = `blog_${formatDate(new Date())}_${toSlug(content.topic)}.html`;
   const title = escHtml(content.topic);
-  const description = escHtml((content.textBody ?? '').slice(0, 160));
-  const keywords = ((content.keywords as string[]) ?? []).map(escHtml).join(', ');
-  const imageUrl = content.imageUrl ?? '';
-  const bodyHtml = textToHtml(
-    content.textBody ?? '',
-    (content.bodyImageUrls as string[]) ?? [],
-  );
+  // 글과 함께 만든 본문 태그 줄을 먼저, 모자라면 키워드(제목을 쪼갠 조각이 섞여 있어 뒤로)
+  const tags = tagCandidates([...extractBodyTags(content.textBody ?? ''), ...((content.keywords as string[]) ?? [])]).map(escHtml);
+  const bodyHtml = markdownToBlogHtml(content.textBody ?? '', (content.bodyImageUrls as string[]) ?? []);
 
   const html = `<!DOCTYPE html>
 <html lang="ko">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex">
   <title>${title}</title>
-  <meta name="description" content="${description}">
-  <meta name="keywords" content="${keywords}">
-  <meta name="robots" content="index, follow">
-
-  <!-- Open Graph -->
-  <meta property="og:type" content="article">
-  <meta property="og:title" content="${title}">
-  <meta property="og:description" content="${description}">
-  <meta property="og:image" content="${escHtml(imageUrl)}">
-  <meta property="og:locale" content="ko_KR">
-  <meta property="og:site_name" content="VESTRA">
-
-  <!-- Twitter Card -->
-  <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="${title}">
-  <meta name="twitter:description" content="${description}">
-  <meta name="twitter:image" content="${escHtml(imageUrl)}">
-
   <style>
     body { font-family: 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif; max-width: 800px; margin: 0 auto; padding: 2rem; color: #222; line-height: 1.8; }
-    h1 { font-size: 2rem; font-weight: 700; margin-bottom: 1.5rem; }
-    .thumbnail { width: 100%; max-height: 450px; object-fit: cover; border-radius: 8px; margin-bottom: 2rem; }
-    p { margin-bottom: 1.2rem; }
+    .guide { background: #fff7d6; border: 1px solid #e6c84a; border-radius: 8px; padding: 12px 16px; font-size: 14px; margin-bottom: 24px; }
+    .guide ol { margin: 6px 0 0; padding-left: 20px; }
+    .copy-title { font-size: 1.5rem; font-weight: 700; margin: 8px 0 16px; }
+    .paste { border: 2px dashed #aaa; padding: 16px; }
+    h2 { font-size: 1.5rem; margin: 32px 0 12px; } h3 { font-size: 1.15rem; margin: 20px 0 8px; }
+    blockquote { border-left: 4px solid #ccc; margin: 16px 0; padding: 4px 16px; color: #444; }
+    table { border-collapse: collapse; margin: 16px 0; } th, td { border: 1px solid #ccc; padding: 6px 10px; }
   </style>
 </head>
 <body>
-  <article>
-    <h1>${title}</h1>
-    ${imageUrl ? `<img class="thumbnail" src="${escHtml(imageUrl)}" alt="${title}">` : ''}
-    <div class="body">
+  <div class="guide">
+    <b>네이버 블로그 게시 방법</b>
+    <ol>
+      <li>아래 제목을 블로그 글쓰기 제목 칸에 붙여 넣기</li>
+      <li>점선 안 본문을 마우스로 끌어 선택 → 복사 → 본문에 붙여 넣기(소제목·사진 함께 들어감)</li>
+      <li>발행 설정의 태그 칸에 태그 후보 입력: ${tags.length ? tags.map(t => `#${t}`).join(' ') : '(없음)'}</li>
+      <li>전체공개로 발행 → 글 주소를 콘텐츠 관리의 '블로그 게시 완료 기록'에 입력</li>
+    </ol>
+  </div>
+  <div class="copy-title">${title}</div>
+  <div class="paste">
 ${bodyHtml}
-    </div>
-  </article>
+  </div>
 </body>
 </html>`;
 

@@ -108,6 +108,14 @@ export async function publishContent(
   return j.data;
 }
 
+// ── 블로그 게시 완료 기록 (POST /api/content/[id]/blog-published) — 대장이 직접 올린 글 주소 ──
+export async function recordBlogPublished(id: string, url: string): Promise<{ id: string; url: string }> {
+  return request<{ id: string; url: string }>(`${BASE}/${encodeURIComponent(id)}/blog-published`, jsonInit('POST', { url }));
+}
+export async function undoBlogPublished(id: string): Promise<{ id: string }> {
+  return request<{ id: string }>(`${BASE}/${encodeURIComponent(id)}/blog-published`, { method: 'DELETE' });
+}
+
 // ── 채널 변환 (POST /api/content/[id]/convert) — 기존 계약 ───────────
 // 서버는 instagram·facebook·naver_cafe 를 받는다(lib/content/convert.ts RequestSchema).
 export async function convertContent(id: string, channel: ConvertChannel | PublishChannel): Promise<{ id?: string }> {

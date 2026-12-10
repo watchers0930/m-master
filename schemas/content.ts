@@ -23,5 +23,9 @@ export const contentReviewSchema = z.object({
   expected_updated_at: z.iso.datetime({ offset: true }),
   reason: z.string().max(500).optional(),
 }).strict();
+/** POST /api/content/[id]/blog-published — 대장이 직접 올린 블로그 글 주소(형식 검사는 lib/publish/blog-manual.ts) */
+export const blogPublishedSchema = z.object({
+  url: z.string().trim().min(1).max(500),
+}).strict();
 export type ContentEditInput = z.infer<typeof contentEditSchema>;
 export type ContentReviewInput = z.infer<typeof contentReviewSchema>;

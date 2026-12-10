@@ -7,11 +7,9 @@ on:
         description: '점검만(로그인·본문 입력까지 하고 발행 버튼은 누르지 않으며 글은 반납)'
         type: boolean
         default: false
-  # 자동 발행: 월·수·금 09:00 KST(12-05 대장 결정). 승인된 블로그 초안만, 하루 1건(서버 pending 이 보장).
-  # 서버 env BLOG_PUBLISH_ENABLED=true·BLOG_PUBLISH_OWNER_IDS + 저장소 변수 BLOG_PUBLISH_OWNER_ID 가 있어야 동작한다.
-  # self-hosted 러너(mac-local)가 그 시각에 깨어 있어야 한다 — 늦게 깨어나 3시간이 지났으면 게시하지 않고 다음 예약을 기다린다.
-  schedule:
-    - cron: '0 0 * * 1,3,5' # 월·수·금 00:00 UTC = 09:00 KST
+  # 예약 자동 발행(월·수·금 09:00 KST)은 12-10 제거: 네이버 이용약관이 사전 허락 없는 자동화 수단으로 로그인·게시하는 것을
+  # 금지한다(policy.naver.com/rules/service.html). 블로그는 콘텐츠 관리 'HTML 다운로드' 파일로 대장이 직접 게시하고
+  # '블로그 게시 완료 기록'에 주소를 넣는다. 예약을 되살리지 말 것.
 
 permissions:
   contents: read
