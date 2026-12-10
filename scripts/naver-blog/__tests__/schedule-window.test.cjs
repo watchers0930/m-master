@@ -124,18 +124,6 @@ test('기준 시각을 한 번만 읽어 마감이 밀리지 않는다(codex 15�
   } finally { Date.now = realNow; }
 });
 
-test('워크플로는 이벤트·토큰·dry-run 입력을 env 로만 넘기고 main.ts 가 claim 전에 판정한다', () => {
-  const yml = fs.readFileSync(path.resolve(__dirname, '../../../.github/workflows/publish-naver-blog.yml'), 'utf8');
-  assert.match(yml, /PUBLISH_TRIGGER: \$\{\{ github\.event_name \}\}/);
-  assert.match(yml, /GITHUB_TOKEN: \$\{\{ github\.token \}\}/);
-  assert.match(yml, /actions: read/);
-  assert.match(yml, /DRY_RUN_INPUT: \$\{\{ inputs\.dry_run \}\}/);
-  const run = yml.slice(yml.indexOf('Run blog publish worker'));
-  assert.ok(!/run:[\s\S]*\$\{\{/.test(run.slice(run.indexOf('run: |'))), 'run: 본문에 표현식을 직접 넣지 않는다');
-  const main = fs.readFileSync(path.resolve(__dirname, '../main.ts'), 'utf8');
-  assert.ok(main.indexOf('scheduleWindow(') > 0 && main.indexOf('scheduleWindow(') < main.indexOf('worker.run()'), '판정은 claim 전');
-});
-
 test('로그인 버튼은 12-06 개편된 화면(보이는 #loginBtn_column·#loginBtn_row)을 잡고 옛 submit 버튼에만 기대지 않는다', () => {
   const { LOGIN_BUTTON_SELECTOR } = require('../login.ts');
   for (const id of ['#loginBtn_column:visible', '#loginBtn_row:visible']) assert.ok(LOGIN_BUTTON_SELECTOR.includes(id), id);

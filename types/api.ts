@@ -51,6 +51,8 @@ export interface ContentGenerateRequest {
   channel: Channel;
   tone?: string;
   keywords?: string[];
+  /** 주제 추천의 실측 검색어(SEO 근거) — 제목 맨 앞·첫 문장에 그대로 쓰게 프롬프트에 따로 넘긴다 */
+  search_keyword?: string;
   use_rag?: boolean; // deprecated — 인덱싱된 문서 있으면 자동 참조
 }
 

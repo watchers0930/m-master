@@ -24,6 +24,7 @@ export function GenerateForm({ initialTopic, onResult, onStreamStart, onStreamDe
   const [tone, setTone] = useState('전문적');
   const [keywordInput, setKeywordInput] = useState('');
   const [keywords, setKeywords] = useState<string[]>([]);
+  const [searchKeyword, setSearchKeyword] = useState<string | undefined>(); // 추천 주제의 실측 검색어(주제를 바꾸면 비움)
   const [refUrl, setRefUrl] = useState('');
   const [refFiles, setRefFiles] = useState<File[]>([]);
   const [error, setError] = useState('');
@@ -50,9 +51,10 @@ export function GenerateForm({ initialTopic, onResult, onStreamStart, onStreamDe
     }
   };
 
-  const applySuggestedTopic = async (t: string) => {
+  const applySuggestedTopic = async (t: string, searchKeyword?: string) => {
     setTopic(t);
     setError('');
+    setSearchKeyword(searchKeyword);
     await mergeKeywordsFor(t);
   };
 
@@ -110,6 +112,7 @@ export function GenerateForm({ initialTopic, onResult, onStreamStart, onStreamDe
           channel: 'blog',
           tone: tone.trim() || undefined,
           keywords: keywords.length > 0 ? keywords : undefined,
+          search_keyword: searchKeyword,
           use_rag: true,
         }),
       });
@@ -208,7 +211,7 @@ export function GenerateForm({ initialTopic, onResult, onStreamStart, onStreamDe
           style={{ ...fieldInput, borderColor: error ? '#f87171' : 'var(--border)' }}
           placeholder="예: 아파트 매매 등기 절차와 비용"
           value={topic}
-          onChange={(e) => setTopic(e.target.value)}
+          onChange={(e) => { setTopic(e.target.value); setSearchKeyword(undefined); }}
           onBlur={async (e) => {
             const t = e.target.value.trim();
             if (t) await mergeKeywordsFor(t);

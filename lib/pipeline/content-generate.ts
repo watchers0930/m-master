@@ -6,6 +6,7 @@ import { getUserPlan,checkContentLimit,checkCostLimit } from '@/lib/billing/limi
 import { pipelineOwners } from './owners';
 import { ensureWeeklyPlan } from './weekly-plan';
 import { claimPipelineRun,finishPipelineRun } from './run-claim';
+import { recommendationSearchKeyword } from '@/lib/topics/recommendation-keywords';
 export async function generateDailyContent(deadline=Date.now()+240000) {
   const result={ ok:true,generated:0,skipped:[] as { owner_id:string;reason:string }[],failed:0,deadline_hit:false };
   const today=getTodayKST();
@@ -14,7 +15,7 @@ export async function generateDailyContent(deadline=Date.now()+240000) {
     try {
       await ensureWeeklyPlan(owner.ownerId,owner.domainId);
       const items=await prisma.contentPlanItem.findMany({ where:{ scheduledDate:today,status:{ in:['planned','generating','failed'] },
-        contentJobId:null,plan:{ ownerId:owner.ownerId,status:'active',autoGenerate:true } },select:{ id:true,topic:true },orderBy:{ sortOrder:'asc' },take:7 });
+        contentJobId:null,plan:{ ownerId:owner.ownerId,status:'active',autoGenerate:true } },select:{ id:true,topic:true,topicRecommendationId:true },orderBy:{ sortOrder:'asc' },take:7 });
       for (const item of items) {
         if (Date.now()+100000>=deadline) { result.deadline_hit=true;break; }
         const plan=await getUserPlan(owner.ownerId);
@@ -31,6 +32,7 @@ export async function generateDailyContent(deadline=Date.now()+240000) {
         if (!changed.count) { await finishPipelineRun(run,'skipped');continue; }
         try {
           const generated=await generateContentHeadless({ ownerId:owner.ownerId,mode:'auto',topic:item.topic,channel:'blog',
+            searchKeyword:await recommendationSearchKeyword(owner.ownerId,item.topicRecommendationId),
             pipelineClaim:{id:run.id,attempts:run.attempts,planItemId:item.id},strategyContext:await strategyContextForItem(owner.ownerId,item.id) });
           result.generated++;
         } catch {

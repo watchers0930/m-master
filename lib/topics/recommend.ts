@@ -52,7 +52,7 @@ const ItemSchema = z.object({
   rank: z.number().int().min(1).max(7),
   topic: z.string().min(1).max(80),
   score: z.number().min(0).max(100),
-  tags: z.array(TagSchema).max(3),
+  tags: z.array(TagSchema).max(3).optional().default([]),
   reason: z.string().min(1).max(60),
   candidateIndex: z.number().int().min(1).optional(),
 });
@@ -87,29 +87,59 @@ ${servicesList}
 ${keywordsList}
 
 [작업]
-주어진 후보 토픽 중 이번 주 블로그 발행에 가장 적합한 TOP 7을 선정하고,
-각 항목에 score(0~100), tags(최대 3개), reason(60자 이내)을 부여합니다.
+주어진 후보 중 이번 주 블로그 발행에 가장 적합한 TOP 7을 선정하고, 각 항목에 score(0~100)와 reason(60자 이내)을 부여합니다.
 
-[score 기준]
-- 90+: 시즌 적중 + 검색량 高 + 경쟁도 中低 (강력 추천)
-- 80~89: 시즌·검색량·경쟁도 중 2가지 우수
-- 70~79: 1가지 우수
-- 70 미만은 가급적 추천하지 않음
-
-[tags 사용 규칙]
-- type 's' = 시즌 관련 (예: "${month}월 시즌", "연말 결산") — 반드시 이번 달(${month}월) 기준
-- type 'e' = SEO/경쟁도/효율 (예: "SEO 고점수", "경쟁도 낮음")
-- type 't' = 트렌드/검색량 (예: "검색량↑", "트렌드↑")
-- label은 8자 이내 한국어 권장, 항목당 최대 3개
+[판단 근거 — 후보 줄에 적힌 근거만 쓴다]
+- 검색량=월간 실검색 수(네이버·구글 키워드 도구 실측). 클수록 유입 기회가 크다
+- AI답변미노출=AI 검색 답변(엔진 수)에 우리 브랜드가 안 나온 질문. 개선 기회
+- 전략과제=이번 주 컨설팅 우선 과제
+- 근거 줄에 없는 시즌·트렌드·경쟁도·검색량을 지어내지 않는다. reason 도 근거 줄에 있는 사실로만 쓴다
+- tags 는 서버가 근거로 붙이므로 빈 배열로 둔다
 
 [도메인 다양성 — 반드시 준수]
 - 7개 토픽은 가능한 서로 다른 주제에서 선정 (같은 주제 3개 이상 금지)
 - 다양한 키워드와 서비스 영역을 골고루 커버
 
 [제약]
-- topic은 후보 목록의 표현을 그대로 사용하거나 80자 이내로 다듬을 수 있음
+- topic: 검색량 후보(seo_keyword)는 검색어로 시작하는 자연스러운 블로그 제목(40자 이내)으로 다듬을 수 있다. 그 밖의 후보는 원문 그대로 쓴다
 - reason은 60자 이내, 왜 이번 주 추천인지 1문장
-- 7개 정확히 선정 (rank 1~7, score 내림차순 정렬)`;
+- 최대 7개 선정(후보가 7개 미만이면 전부), rank 1부터, score 내림차순`;
+}
+
+// ----------------------------------------------------------------
+// 근거: 후보 줄 문구·태그는 서버가 실제 데이터로 만든다(예전엔 AI가 '검색량↑·경쟁도 낮음'을 근거 없이 붙였다 — 11-22 운영 7건)
+// ----------------------------------------------------------------
+
+export function evidenceText(c: Candidate): string {
+  if (c.seo) return `검색량 월 ${c.seo.searchVolume.toLocaleString('ko-KR')}회(${c.seo.engine === 'naver' ? '네이버' : '구글'} '${c.seo.keyword}')`;
+  if (c.signal === 'ai_visibility_gap' && c.factors) return `AI답변미노출(엔진 ${c.factors.validEngineCount}개에서 브랜드 언급 0)`;
+  if (c.strategy) return `전략과제 ${c.strategy.priority}`;
+  return '없음';
+}
+
+export function evidenceTags(c: Candidate | undefined): TopicTag[] {
+  if (!c) return [];
+  if (c.seo) return [{ label: `검색량 ${c.seo.searchVolume.toLocaleString('ko-KR')}`.slice(0, 20), type: 't' }];
+  if (c.signal === 'ai_visibility_gap' && c.factors) return [{ label: 'AI 답변 미노출', type: 'e' }];
+  if (c.strategy) return [{ label: '전략 과제', type: 'e' }];
+  return [];
+}
+
+/** 검색량 후보만 다듬은 제목을 받는다 — 제목이 검색어(띄어쓰기 무시)로 시작할 때. 그 밖은 원문 후보 제목. */
+export function boundTopic(c: Candidate, proposed: string): string {
+  const t = proposed.trim();
+  if (!c.seo || !t || t.length > 80) return c.topic;
+  // 띄어쓰기를 건너뛰며 검색어 글자를 앞에서부터 맞춘 뒤, 바로 다음 글자가 경계(공백·문장부호·끝)여야 한다.
+  // '근저당 확인 방법'(검색어 근저당확인) 통과 · '근저당권 말소'(검색어 근저당) 거부 — 다른 검색 의도의 제목 차단
+  const kw = c.seo.keyword.replace(/\s+/g, '').toLowerCase();
+  let i = 0, k = 0;
+  while (i < t.length && k < kw.length) {
+    if (/\s/.test(t[i])) { i++; continue; }
+    if (t[i].toLowerCase() !== kw[k]) return c.topic;
+    i++; k++;
+  }
+  if (k < kw.length) return c.topic;
+  return i === t.length || /[\s\p{P}]/u.test(t[i]) ? t : c.topic;
 }
 
 // ----------------------------------------------------------------
@@ -151,7 +181,7 @@ export function ensureStrategyCandidates(items: RecommendedTopic[], candidates: 
   const chosen = new Set(items.map(i => i.candidateIndex));
   const added = candidates.map((c, i) => ({ c, index: i + 1 })).filter(({ c, index }) => c.strategy && !chosen.has(index))
     .map(({ c, index }) => ({ candidateIndex: index, recommendRank: null, factors: c.factors, rank: 0,
-      topic: c.topic.slice(0, 80), score: 60 + c.weight, tags: [{ label: '전략 과제', type: 'e' as const }], reason: '컨설팅 우선 실행 과제' }));
+      topic: c.topic.slice(0, 80), score: 60 + c.weight, tags: evidenceTags(c), reason: '컨설팅 우선 실행 과제' }));
   if (!added.length) return items;
   // Selected and reinstated strategy topics compete together by priority (P0→P2), so a reinstated P2 never
   // evicts an already-selected P0 (codex review 2026-11-06); the remaining slots keep the best other picks.
@@ -168,22 +198,23 @@ function fillFromCandidates(
   candidates: Candidate[],
 ): RecommendedTopic[] {
   if (items.length >= 7) return items.slice(0, 7);
-  const used = new Set(items.map(i => i.topic));
+  const used = new Set(items.map(i => i.candidateIndex)); // 제목이 아니라 후보 번호로 — 다듬은 제목 때문에 같은 후보가 원문 제목으로 또 들어가던 결함(반증 검토 H1)
   const sortedCands = [...candidates].sort((a, b) => b.weight - a.weight);
   const filled = [...items];
   for (const c of sortedCands) {
     if (filled.length >= 7) break;
-    if (used.has(c.topic)) continue;
-    used.add(c.topic);
+    const index = candidates.indexOf(c) + 1;
+    if (used.has(index)) continue;
+    used.add(index);
     filled.push({
-      candidateIndex: candidates.indexOf(c) + 1,
+      candidateIndex: index,
       recommendRank: null,
       factors: c.factors,
       rank: filled.length + 1,
       topic: c.topic.slice(0, 80),
       score: 60 + c.weight, // 보정 점수
-      tags: [{ label: c.signal === 'season' ? '시즌' : c.signal === 'ga4_popular' ? '검색량↑' : '코어', type: c.signal === 'season' ? 's' : c.signal === 'ga4_popular' ? 't' : 'e' }],
-      reason: '후보 가중치 기반 자동 보정',
+      tags: evidenceTags(c),
+      reason: '근거 후보 자동 보충',
     });
   }
   return filled.slice(0, 7).map((it, idx) => ({ ...it, rank: idx + 1 }));
@@ -199,9 +230,7 @@ export async function recommendTopFive(input: RecommendInput): Promise<Recommend
 
   const userPrompt = [
     `후보 목록 (${input.candidates.length}개):`,
-    ...input.candidates.map((c, i) =>
-      `${i + 1}. [${c.signal}/w${c.weight}] ${c.topic}${c.factors ? ` 근거=${JSON.stringify(c.factors)}` : ""}`,
-    ),
+    ...input.candidates.map((c, i) => `${i + 1}. [${c.signal}] ${c.topic} | 근거: ${evidenceText(c)}`),
     '',
     '위 후보에서 TOP 7을 선정하여 submit_recommendations를 호출하세요. 각 항목 candidateIndex에 후보 번호를 반드시 포함하세요. ai_visibility_gap은 관측된 미노출 개선 기회로 우선 고려하되 브랜드 언급을 보장하지 마세요.',
     'strategy 후보는 이번 주 컨설팅 전략의 우선 실행 과제입니다. 모두 TOP 7에 포함하세요(서버도 누락분을 보충합니다).',
@@ -246,7 +275,7 @@ export async function recommendTopFive(input: RecommendInput): Promise<Recommend
                   },
                   reason: { type: 'string', maxLength: 60 },
                 },
-                required: ['candidateIndex', 'rank', 'topic', 'score', 'tags', 'reason'],
+                required: ['candidateIndex', 'rank', 'topic', 'score', 'reason'],
               },
             },
           },
@@ -291,10 +320,10 @@ export async function recommendTopFive(input: RecommendInput): Promise<Recommend
   items = items.filter(item => {
     const index = item.candidateIndex;
     if (!index || index > input.candidates.length || seen.has(index)) return false;
-    seen.add(index); item.topic = input.candidates[index - 1].topic;
+    seen.add(index); item.topic = boundTopic(input.candidates[index - 1], item.topic);
     return true;
   });
-  items = sanitize(items);
+  items = sanitize(items).map(item => ({ ...item, tags: evidenceTags(input.candidates[(item.candidateIndex ?? 0) - 1]) }));
   items = ensureStrategyCandidates(items, input.candidates);
   items = fillFromCandidates(items, input.candidates);
 

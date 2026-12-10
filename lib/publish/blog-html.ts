@@ -41,6 +41,18 @@ export function tagCandidates(keywords: string[]): string[] {
   return tags;
 }
 
+/** 제목의 낱말 하나와 같은 키워드(생성기가 제목을 쪼개 넣은 조각)는 뒤로 보낸다. 나머지 순서는 그대로.
+ *  맨 앞 키워드(실측 검색어 자리, lib/content/search-keyword.ts)와 제목이 낱말 하나뿐인 경우(검색어가 곧 제목)는 옮기지 않는다(반증 검토 M1). */
+export function orderKeywords(keywords: string[], topic: string): string[] {
+  const clean = (w: string) => w.replace(/[^\p{L}\p{N}]/gu, '');
+  const words = topic.split(/\s+/).map(clean).filter(Boolean);
+  if (words.length < 2 || keywords.length < 2) return keywords;
+  const set = new Set(words);
+  const [first, ...rest] = keywords;
+  const isTitleWord = (k: string) => set.has(clean(k));
+  return [first, ...rest.filter(k => !isTitleWord(k)), ...rest.filter(isTitleWord)];
+}
+
 export interface BlogHtmlResult {
   html: string;
   filename: string;
@@ -58,8 +70,8 @@ export async function generateBlogHtml(contentId: string): Promise<BlogHtmlResul
 
   const filename = `blog_${formatDate(new Date())}_${toSlug(content.topic)}.html`;
   const title = escHtml(content.topic);
-  // 글과 함께 만든 본문 태그 줄을 먼저, 모자라면 키워드(제목을 쪼갠 조각이 섞여 있어 뒤로)
-  const tags = tagCandidates([...extractBodyTags(content.textBody ?? ''), ...((content.keywords as string[]) ?? [])]).map(escHtml);
+  // 글과 함께 만든 본문 태그 줄 → 키워드 → 제목을 낱말로 쪼갠 조각(운영 12-10 실측: '#집주인 #세금 #체납…'이 앞에 오던 문제) 순
+  const tags = tagCandidates([...extractBodyTags(content.textBody ?? ''), ...orderKeywords((content.keywords as string[]) ?? [], content.topic)]).map(escHtml);
   const bodyHtml = markdownToBlogHtml(content.textBody ?? '', (content.bodyImageUrls as string[]) ?? []);
 
   const html = `<!DOCTYPE html>

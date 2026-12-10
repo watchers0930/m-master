@@ -3,6 +3,7 @@ import { checkContentFacts, isBrandVoiceChannel } from './fact-check';
 import { persistGeneratedContent, type GenerationCost } from '@/lib/content/persist-generated';
 // POST → 예산체크 → RAG → GPT-4o (SSE stream) → 검수 → DB insert
 import { z } from 'zod';
+import { withSearchKeyword } from '@/lib/content/search-keyword';
 import { VisibilityError, parseBody } from '@/lib/visibility/http';
 import { prisma } from '@/lib/prisma';
 import { isBudgetExceeded } from '@/lib/cost/budget';
@@ -30,6 +31,7 @@ const RequestSchema = z.object({
   channel: z.enum(['blog', 'instagram', 'facebook', 'naver_cafe']),
   tone: z.string().max(100).optional(),
   keywords: z.array(z.string().max(50)).max(20).optional(),
+  search_keyword: z.string().trim().min(1).max(50).optional(),
   use_rag: z.boolean().optional(),
 }).strict();
 
@@ -44,6 +46,7 @@ const fail = (code: string, message: string, status: number): never => { throw n
 export async function streamGenerate(ownerId: string, body: unknown): Promise<ReadableStream<Uint8Array>> {
   // 요청 검증
   const req: ContentGenerateRequest = parseBody(RequestSchema, body);
+  req.keywords = withSearchKeyword(req.search_keyword, req.keywords);
 
   // 3) 플랜 제한 체크
   const user = await prisma.user.findUnique({ where: { id: ownerId }, select: { plan: true } });
@@ -89,7 +92,7 @@ export async function streamGenerate(ownerId: string, body: unknown): Promise<Re
 
   // 7) 프롬프트 조립
   const systemPrompt = buildSystemPrompt(req.channel, brandGuide, channelTemplate, req.tone);
-  const userPrompt = buildUserPrompt({ topic: req.topic, channel: req.channel, keywords: req.keywords, ragContext, externalContext });
+  const userPrompt = buildUserPrompt({ topic: req.topic, channel: req.channel, keywords: req.keywords, searchKeyword: req.search_keyword, ragContext, externalContext });
 
   // SSE 스트리밍 응답
   const stream = new ReadableStream({

@@ -21,11 +21,12 @@ export function buildFactPolicy(brandGuide: Record<string, unknown>): string {
 }
 
 export function buildUserPrompt(input: {
-  topic: string; channel: string; keywords?: string[]; ragContext?: string;
+  topic: string; channel: string; keywords?: string[]; searchKeyword?: string; ragContext?: string;
   externalContext?: string; strategyBlock?: string;
 }): string {
   return [
     `주제: ${input.topic}`,
+    input.searchKeyword ? `검색어(실측): ${input.searchKeyword}` : '',
     input.keywords?.length ? `키워드: ${input.keywords.join(', ')}` : '',
     input.ragContext,
     input.strategyBlock,

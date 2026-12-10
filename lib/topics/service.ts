@@ -12,6 +12,7 @@ import { isUnbilledFailure } from '@/lib/consulting/rejection';
 import { buildCandidates, type Candidate, type BusinessContext } from './candidates';
 import { recommendTopFive } from './recommend';
 import { visibilityGapCandidates } from './visibility-gap';
+import { seoKeywordCandidates } from './seo-candidates';
 import { strategyCandidates, type StrategySelection } from './strategy-candidates';
 import { persistTopics } from './persist';
 export type TopicRefreshInput = { ownerId: string; domainId: string | null; weekStart: string; mode: 'auto' | 'regenerate'; channel: 'blog' };
@@ -40,9 +41,10 @@ export async function refreshTopics(input: TopicRefreshInput): Promise<TopicRefr
   }
   let billingUncertain = false;
   try {
-    const [strategic, scope, gaps, contents] = await Promise.all([
+    const [strategic, scope, gaps, seo, contents] = await Promise.all([
       strategyCandidates(ownerId,domainId), resolveGa4Scope(ownerId,domainId ?? undefined),
-      visibilityGapCandidates(ownerId), prisma.content.findMany({ where: { ownerId }, select: { topic:true }, orderBy: { createdAt:'desc' }, take:200 }),
+      visibilityGapCandidates(ownerId), seoKeywordCandidates(ownerId,domainId),
+      prisma.content.findMany({ where: { ownerId }, select: { topic:true }, orderBy: { createdAt:'desc' }, take:200 }),
     ]);
     const ga4 = scope.ok ? await fetchPopularPages(30,scope.scope) : { status:'unavailable' as const, reason:scope.reason };
     const bg = (setting?.brandGuide ?? {}) as Record<string,unknown>;
@@ -54,8 +56,9 @@ export async function refreshTopics(input: TopicRefreshInput): Promise<TopicRefr
     };
     const monthYmd=weekStart.slice(0,7)+'-01';
     const candidates: Candidate[] = [], titles=new Set<string>();
-    for (const candidate of [...strategic.candidates, ...buildCandidates({ monthYmd, publishedTopics:contents.map(c=>c.topic),
-      visibilityGaps:gaps, ga4PopularPaths:ga4.status==='success' ? ga4.data:undefined, businessContext })]) {
+    // 근거 있는 후보만(전략 과제·AI 답변 공백·실검색어). GA4 인기 페이지는 상품 화면 이름이라 주제 후보로 쓰지 않는다(상태 표시만).
+    for (const candidate of [...strategic.candidates, ...buildCandidates({ publishedTopics:contents.map(c=>c.topic),
+      visibilityGaps:gaps, seoKeywords:seo })]) {
       const normalized=candidate.topic.replace(/\s/g,'').toLowerCase();
       if (titles.has(normalized)) continue;
       titles.add(normalized); candidates.push({ ...candidate, candidateId:`c${candidates.length}` });
@@ -78,10 +81,10 @@ export async function refreshTopics(input: TopicRefreshInput): Promise<TopicRefr
     const rows = recommended.items.slice(0,7).map(item => {
       const c=candidates[(item.candidateIndex ?? 0)-1];
       if (!c) throw new Error('invalid_candidate_index');
-      return { ownerId,weekStart,channel:'blog',topic:c.topic,score:item.score,
+      return { ownerId,weekStart,channel:'blog',topic:item.topic || c.topic,score:item.score, // 다듬은 제목(검색어로 시작할 때만, recommend.boundTopic)
         factors:{ v:2,signal:c.signal,candidateId:c.candidateId!,domainId,recommendRank:item.recommendRank ?? null,
           tags:item.tags,reason:item.reason,...(c.strategy ? { strategy:c.strategy }:{}),
-          ...(c.factors ? { visibility:c.factors }:{}),
+          ...(c.factors ? { visibility:c.factors }:{}), ...(c.seo ? { seo:c.seo }:{}),
         } as unknown as Prisma.InputJsonValue };
     });
     const items = orderTopics(await persistTopics({ ownerId,domainId,weekStart,rows,run,mode,

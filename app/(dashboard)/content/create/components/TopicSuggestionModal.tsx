@@ -4,12 +4,13 @@ import React, { useEffect, useState } from 'react';
 import type { TopicRecommendation } from '@/types/db';
 
 interface TopicTag { label: string; type: 's' | 'e' | 't' }
-interface TopicFactors { tags?: TopicTag[]; reason?: string }
+interface TopicFactors { tags?: TopicTag[]; reason?: string; seo?: { keyword?: string } }
 
 interface Props {
   open: boolean;
   onClose: () => void;
-  onSelect: (topic: string) => void;
+  /** keyword = 실검색어 근거 주제의 검색어(생성 키워드 맨 앞에 넣어 제목·본문에 그대로 쓰이게) */
+  onSelect: (topic: string, keyword?: string) => void;
 }
 
 const tagBg: Record<TopicTag['type'], { bg: string; color: string }> = {
@@ -106,7 +107,7 @@ export function TopicSuggestionModal({ open, onClose, onSelect }: Props) {
                   <button
                     key={item.id}
                     type="button"
-                    onClick={() => { onSelect(item.topic); onClose(); }}
+                    onClick={() => { onSelect(item.topic, factors.seo?.keyword?.slice(0, 50)); onClose(); }}
                     style={{
                       display: 'flex', alignItems: 'flex-start', gap: 10,
                       padding: '10px 12px', borderRadius: 8,
