@@ -1,5 +1,6 @@
 import { extractNumbers, normalizeNumericText } from './fact-numbers';
 import { brandFactEvidence, brandNames, readBrandFacts } from '@/lib/settings/brand-facts';
+import { legalFactEvidence, legalFactsFor } from './legal-facts';
 import { factCheckResultSchema } from '@/schemas/content-fact-check';
 import type { FactCheckResult } from '@/types/content-fact-check';
 import { findLegalClaims } from './legal-claims';
@@ -63,7 +64,9 @@ export function checkContentFacts(input: FactCheckInput): FactCheckResult {
     // 생성 요청의 주제·키워드는 사람이 준 근거다. 사실표는 수정 때 최신 값을 다시 읽으므로 저장하지 않는다.
     const evidenceKeys = extractNumbers([input.evidence, input.topic, ...(input.keywords ?? [])].join('\n')).map(item => item.key);
     const keys = [...new Set([...evidenceKeys, ...(input.supportedKeys ?? [])])];
-    const supported = new Set([...keys, ...extractNumbers(brandFactEvidence(facts)).map(item => item.key)]);
+    // 법률 사실표의 조문 번호·기간·금액도 근거다(조문 원문 대조본, legal-facts.ts).
+    const factEvidence = [brandFactEvidence(facts), legalFactEvidence(legalFactsFor(input.brandGuide))].join('\n');
+    const supported = new Set([...keys, ...extractNumbers(factEvidence).map(item => item.key)]);
     // 상한 초과는 검토 대기.
     if (keys.length > SUPPORTED_KEYS_MAX) return { ...result, error: 'fact_check_failed' };
     result.supported_keys = keys;
