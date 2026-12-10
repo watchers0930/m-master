@@ -44,7 +44,7 @@ export async function refreshTopics(input: TopicRefreshInput): Promise<TopicRefr
     const [strategic, scope, gaps, seo, contents] = await Promise.all([
       strategyCandidates(ownerId,domainId), resolveGa4Scope(ownerId,domainId ?? undefined),
       visibilityGapCandidates(ownerId), seoKeywordCandidates(ownerId,domainId),
-      prisma.content.findMany({ where: { ownerId }, select: { topic:true }, orderBy: { createdAt:'desc' }, take:200 }),
+      prisma.content.findMany({ where: { ownerId }, select: { topic:true, keywords:true, reviewStatus:true, channel:true }, orderBy: { createdAt:'desc' }, take:200 }),
     ]);
     const ga4 = scope.ok ? await fetchPopularPages(30,scope.scope) : { status:'unavailable' as const, reason:scope.reason };
     const bg = (setting?.brandGuide ?? {}) as Record<string,unknown>;
@@ -58,7 +58,10 @@ export async function refreshTopics(input: TopicRefreshInput): Promise<TopicRefr
     const candidates: Candidate[] = [], titles=new Set<string>();
     // 근거 있는 후보만(전략 과제·AI 답변 공백·실검색어). GA4 인기 페이지는 상품 화면 이름이라 주제 후보로 쓰지 않는다(상태 표시만).
     for (const candidate of [...strategic.candidates, ...buildCandidates({ publishedTopics:contents.map(c=>c.topic),
-      visibilityGaps:gaps, seoKeywords:seo })]) {
+      visibilityGaps:gaps, seoKeywords:seo,
+      // 승인(게시 포함)된 글이 이미 겨냥한 검색어: 맨 앞 키워드(실측 검색어 자리, search-keyword.ts)와 제목. 보조 키워드까지 막으면
+      // 다른 주제 글의 곁가지 단어 때문에 좋은 검색어 주제가 사라진다(12-10 운영: '전세계약주의사항' 월 640회가 세금 체납 글 때문에 빠짐)
+      usedKeywords:contents.filter(c=>c.channel==='blog'&&c.reviewStatus==='approved').flatMap(c=>[c.keywords[0] ?? '', c.topic]) })]) { // 블로그 글끼리만(카페 글은 다른 채널)
       const normalized=candidate.topic.replace(/\s/g,'').toLowerCase();
       if (titles.has(normalized)) continue;
       titles.add(normalized); candidates.push({ ...candidate, candidateId:`c${candidates.length}` });

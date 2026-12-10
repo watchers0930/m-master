@@ -5,6 +5,7 @@ import { z } from 'zod';
 import { CLAUDE_MODEL, getClient, toChatUsage, type ChatUsage } from '@/lib/claude/chat';
 import type { VisibilityGapEvidence } from './visibility-gap';
 import type { Candidate, BusinessContext } from './candidates';
+import { ensureEvidenceMix } from './mix';
 
 export type TagType = 's' | 'e' | 't'; // s=시즌, e=SEO/경쟁도, t=트렌드
 
@@ -326,6 +327,7 @@ export async function recommendTopFive(input: RecommendInput): Promise<Recommend
   items = sanitize(items).map(item => ({ ...item, tags: evidenceTags(input.candidates[(item.candidateIndex ?? 0) - 1]) }));
   items = ensureStrategyCandidates(items, input.candidates);
   items = fillFromCandidates(items, input.candidates);
+  items = ensureEvidenceMix(items, input.candidates);
 
   const priority = (item: RecommendedTopic) => {
     const candidate = input.candidates[(item.candidateIndex ?? 1) - 1];

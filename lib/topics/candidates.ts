@@ -54,6 +54,8 @@ export function isDuplicate(candidate: string, published: string[]): boolean {
 
 export interface BuildCandidatesInput {
   publishedTopics: string[];
+  /** 승인된(게시 포함) 기존 글이 겨냥한 검색어·제목 — 검색어가 같거나 제목에 그대로 들어 있으면 그 검색어 주제는 다시 추천하지 않는다 */
+  usedKeywords?: string[];
   visibilityGaps?: Candidate[];
   seoKeywords?: Candidate[];
 }
@@ -61,11 +63,16 @@ export interface BuildCandidatesInput {
 /** AI 답변 공백 → 실검색어 순(같은 가중치면 공백 질문이 앞). 이미 쓴 주제·서로 겹치는 후보는 뺀다. 최대 20개. */
 export function buildCandidates(input: BuildCandidatesInput): Candidate[] {
   const seen = new Set<string>();
+  const used = new Set((input.usedKeywords ?? []).map(normalizeForMatch).filter(Boolean));
   const out: Candidate[] = [];
   for (const c of [...(input.visibilityGaps ?? []), ...(input.seoKeywords ?? [])]) {
     const topic = c.topic.trim().slice(0, 80);
     const key = normalizeForMatch(topic);
     if (!topic || seen.has(key) || isDuplicate(topic, input.publishedTopics)) continue;
+    if (c.seo) {
+      const kw = normalizeForMatch(c.seo.keyword);
+      if (used.has(kw) || [...used].some(u => u.length > kw.length && u.includes(kw))) continue;
+    }
     seen.add(key);
     out.push({ ...c, topic });
     if (out.length === 20) break;
