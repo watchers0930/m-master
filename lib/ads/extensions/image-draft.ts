@@ -8,12 +8,16 @@ import type { AdImageDraftDTO, AdImageDraftFailureDTO, AdImageDraftsDTO, AdImage
 import { IMAGE_SLOT_META, SOURCE_SIZE_PX, type ImageSlot } from './image-slots';
 import { checkIconImage } from './image-check';
 
-const TAIL = 'no text, no letters, no numbers, no logo, no watermark, no border, no margin, single centered object, background fills the entire canvas edge to edge, no collage, no split panels, no real people';
+// 12-11 대장 지적 반영: 금지 조건만으로는 '미국식 단독주택·눈(감시당하는 느낌)·4장 구도 중복'이 나왔다.
+// 한국 전세 맥락(아파트) · 긍정적 상징 · 모바일 썸네일(약 100px)에서도 읽히는 단순함 · 4장 한 세트의 통일된 화풍을 명시한다.
+const STYLE = 'Glossy 3D icon illustration in a consistent set style, soft studio lighting, navy and teal palette with one small accent color, friendly and trustworthy mood, very simple bold shapes that stay recognizable as a small mobile thumbnail, subject centered and filling about 70 percent of the frame, smooth single-tone gradient background';
+const TAIL = 'no text, no letters, no numbers, no logo, no watermark, no border, no margin, background fills the entire canvas edge to edge, no collage, no split panels, no real people, no human figures, no eyes, no surveillance cameras, documents and screens show only abstract lines';
+const KOREAN_HOME = 'a modern South Korean high-rise apartment building (Korean apartment complex style, not a Western detached house)';
 export const SLOT_PROMPTS: Record<ImageSlot, string> = {
-  sub1: `A clean professional illustration of a house and magnifying glass representing property rights analysis; ${TAIL}`,
-  sub2: `A clean professional illustration of a house protected by a shield representing rental risk assessment; ${TAIL}`,
-  sub3: `A clean professional illustration of a house with a watchful eye representing registry monitoring; ${TAIL}`,
-  main: `A clean professional illustration of a house with a protective shield representing trusted property analysis; ${TAIL}`,
+  sub1: `${STYLE}. ${KOREAN_HOME} standing behind a property document, with a large magnifying glass inspecting the document, representing careful property rights analysis; ${TAIL}`,
+  sub2: `${STYLE}. ${KOREAN_HOME} next to a round safety gauge whose needle points to a green check mark, representing a lease deposit risk check that ends safe; ${TAIL}`,
+  sub3: `${STYLE}. ${KOREAN_HOME} with a friendly notification bell above it emitting soft signal waves, representing instant alerts when the property registry changes; ${TAIL}`,
+  main: `${STYLE}. a small cluster of ${KOREAN_HOME}s inside a glowing translucent dome, with a few small sparkle stars suggesting AI, representing an AI service that keeps your home deposit safe; ${TAIL}`,
 };
 const MESSAGES = {
   ads_image_unavailable: '이미지 생성 서비스에 연결하지 못했습니다. 과금 여부를 확인할 수 없으니 자동으로 다시 시도하지 않습니다.',
