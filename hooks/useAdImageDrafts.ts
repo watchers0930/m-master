@@ -22,7 +22,7 @@ export type SlotState =
 export type DraftProgress = { done: number; total: number };
 
 const CONFIRM_ALL = '이미지 시안 4장을 만듭니다. 예상 약 400원(장당 약 100원)이며 AI 검사 비용이 조금 더 들 수 있습니다. 계속할까요?';
-const CONFIRM_ONE = '이 이미지를 다시 만듭니다. 약 100원과 AI 검사 비용이 들 수 있습니다. 계속할까요?';
+const CONFIRM_ONE = '이 이미지 1장을 만듭니다. 약 100원과 AI 검사 비용이 들 수 있습니다. 계속할까요?';
 const UNKNOWN_PREFIX = '앞서 과금 여부를 확인할 수 없는 건이 있습니다. 비용 원장을 먼저 확인하세요.\n\n';
 
 /** 묶음을 멈추지 않는 실패(그 장만 실패) — 설계서 §3.4. 그 밖은 전부 남은 장을 skipped로. */

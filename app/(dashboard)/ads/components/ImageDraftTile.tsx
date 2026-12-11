@@ -87,8 +87,8 @@ export function ImageDraftTile({ slot, state, busy, onRecreate }: Props) {
       )}
       <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
         {image && <DownloadButton image={image} fileName={meta.fileName} />}
-        {state.status !== 'empty' && state.status !== 'running' && (
-          <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => onRecreate(slot)}>{image ? '다시 만들기' : '이 장 만들기'}</button>
+        {state.status !== 'running' && ( // 빈 칸에서도 필요한 장만 만든다(12-11 대장 요청 — 4장 일괄 생성 강제 제거)
+          <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => onRecreate(slot)}>{image ? '다시 만들기' : '이 장만 만들기'}</button>
         )}
       </div>
     </div>
