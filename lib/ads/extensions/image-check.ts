@@ -5,7 +5,7 @@ import { adImageCheckSchema } from '@/schemas/ads-image-draft';
 import type { AdImageCheck } from '@/types/ads';
 import type { ImageSlot } from './image-slots';
 
-const SYSTEM = 'Inspect the image for text or numbers, logos or watermarks, contact details including URLs and addresses, borders or margins, and composites or split panels. Return JSON with boolean keys hasText, hasLogo, hasContact, hasBorderOrMargin, isComposite and a string notes.';
+const SYSTEM = 'Inspect the image for text or numbers, logos or watermarks, contact details including URLs and addresses, borders or margins, and composites or split panels. Return JSON with boolean keys hasText, hasLogo, hasContact, hasBorderOrMargin, isComposite and a string notes. Write notes in Korean as one short sentence (화면에 그대로 보인다).';
 const USER = 'Inspect this image and return the JSON assessment.';
 
 export async function checkIconImage(

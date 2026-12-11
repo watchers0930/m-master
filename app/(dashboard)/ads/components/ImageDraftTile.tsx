@@ -63,7 +63,8 @@ export function ImageDraftTile({ slot, state, busy, onRecreate }: Props) {
     <div style={{ display: 'flex', flexDirection: 'column', gap: 10, padding: 12, border: '1px solid var(--border2)', borderRadius: 8 }}>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
         <b style={{ fontSize: 13 }}>{meta.label}</b>
-        <span style={subText}>{meta.kind === 'sublink' ? `이미지형 서브링크 · 링크 이름 '${meta.linkName ?? ''}'` : '파워링크 이미지'}</span>
+        {(() => { const sub = meta.kind === 'sublink' ? `이미지형 서브링크 · 링크 이름 '${meta.linkName ?? ''}'` : '파워링크 이미지';
+          return <span style={{ ...subText, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }} title={sub}>{sub}</span>; })()}
       </div>
       <div style={{ aspectRatio: '1 / 1', borderRadius: 6, background: 'var(--n100)', overflow: 'hidden', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
         {image ? <img src={image.previewUrl} alt={meta.label} style={{ width: '100%', height: '100%', objectFit: 'cover', opacity: state.status === 'running' ? 0.5 : 1 }} />
@@ -86,7 +87,6 @@ export function ImageDraftTile({ slot, state, busy, onRecreate }: Props) {
       )}
       <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
         {image && <DownloadButton image={image} fileName={meta.fileName} />}
-        {image && <CheckBadge check={image.dto.check} />}
         {state.status !== 'empty' && state.status !== 'running' && (
           <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => onRecreate(slot)}>{image ? '다시 만들기' : '이 장 만들기'}</button>
         )}

@@ -34,7 +34,7 @@ export function ImageDraftCard({ groups }: { groups: AdMirrorGroupDTO[] }) {
         )}
       </div>
       {unknownCharges > 0 && <Notice tone="warn" view={info(`과금 여부를 확인할 수 없는 요청이 ${unknownCharges}건 있습니다. 위 비용은 이 건들을 빼고 센 금액입니다. 자동으로 다시 시도하지 않았습니다. 다시 만들기 전에 비용 원장을 확인하세요.`)} />}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: 12 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 12 }}>
         {IMAGE_SLOTS.map((s) => <ImageDraftTile key={s} slot={s} state={slots[s]} busy={busy} onRecreate={(slot) => void recreate(slot)} />)}
       </div>
       {started && <ImageRegisterPanel groups={groups} ready={ready} />}
