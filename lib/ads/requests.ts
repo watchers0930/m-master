@@ -172,7 +172,7 @@ export function buildResume(kind: LockKind, naverId: string, reason: ResumeReaso
 }
 
 export type AdExtensionBody = { ownerId: string; type: string; pcChannelId: string; mobileChannelId: string; userLock: false; adExtension: unknown };
-const EXTENSION_TYPES: readonly string[] = ["HEADLINE", "DESCRIPTION", "SUB_LINKS"];
+const EXTENSION_TYPES: readonly string[] = ["HEADLINE", "DESCRIPTION", "SUB_LINKS", "POWER_LINK_IMAGE", "IMAGE_SUB_LINKS"];
 
 /** 확장소재 생성(POST /ncc/ad-extensions, 실측 2026-11-26 형태). 소유자 = 광고그룹, 채널 = 선택한 비즈채널.
  *  userLock=false: 확장소재는 자체 비용이 없고 그룹이 꺼져 있으면 노출되지 않는다(네이버는 생성 때 userLock을 무시하고 켠다 — 실측).

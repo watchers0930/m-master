@@ -79,6 +79,8 @@ export function errorView(error: unknown): ErrorView {
       if (typeof n === 'number' && Number.isSafeInteger(n) && n > 0) return view(`${n}초 후 다시 조회할 수 있습니다(같은 제안은 1분에 한 번).`);
       break;
     }
+    case 'ads_cost_ledger_failed': // 유료 호출 뒤 원장 기록 실패 — 관리자가 비용 원장을 확인해야 한다(설계서 §3.4 긴급 표시 계약)
+      return view(serverMessage || '비용 기록에 실패해 작업을 멈췄습니다. 관리자가 비용 원장을 확인해야 합니다.', true);
     case 'ads_invariant':
     case 'proposal_invalid':
       return view(`${serverMessage || '입력값이 규칙에 맞지 않습니다.'}${typeof details.field === 'string' ? ` (위치: ${details.field})` : ''}`);

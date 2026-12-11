@@ -7,8 +7,9 @@
 
 import type {
   AdAccountDTO, AdAccountWithChannels, AdApplyResultDTO, AdExtensionApplyDTO, AdExtensionDraftBody, AdExtensionDraftDTO, AdGroupExtensionsDTO, AdLockEntityType, AdLockResultDTO, AdOverviewDTO,
-  AdProposalDTO, AdProposalKind, AdProposalPage, AdProposalStatus, ProposalEstimateDTO, ProposalPayload,
+  AdExtensionOutcomeDTO, AdImageDraftsDTO, AdProposalDTO, AdProposalKind, AdProposalPage, AdProposalStatus, ProposalEstimateDTO, ProposalPayload,
 } from '@/types/ads';
+import type { ImageSlot } from '@/lib/ads/extensions/image-slots';
 
 export class AdsApiError extends Error {
   readonly status: number;
@@ -103,3 +104,14 @@ export const applyGroupExtensions = (groupId: string, body: AdExtensionDraftBody
   send<AdExtensionApplyDTO>(`/api/ads/groups/${seg(groupId)}/extensions`, jsonInit('POST', body));
 export const releaseGroupExtension = (groupId: string, type: string) =>
   send<{ result: 'adopted' | 'released' }>(`/api/ads/groups/${seg(groupId)}/extensions?type=${seg(type)}`, { method: 'DELETE' });
+
+// ── 이미지 확장소재 시안(설계서 api.design.md §3.4) — 유료 호출. 화면은 항상 slot을 지정한다(미지정 = 네 장, 화면 미사용).
+// 자동 재시도 없음(send는 재시도하지 않는다). slot이 undefined면 JSON.stringify가 키를 빼므로 strict 스키마에 걸리지 않는다.
+export const createAdImageDraft = (body: { slot?: ImageSlot }) =>
+  send<AdImageDraftsDTO>('/api/ads/extensions/image-drafts', jsonInit('POST', body));
+// 이미지 확장소재 등록(12-11) — 네이버 쓰기 1회. 화면이 640 PNG(base64)를 만들어 보낸다. 자동 재시도 없음.
+export type AdImageRegisterBody =
+  | { type: 'POWER_LINK_IMAGE'; image: string }
+  | { type: 'IMAGE_SUB_LINKS'; items: { name: string; final: string; image: string }[] };
+export const registerGroupImageExtension = (groupId: string, body: AdImageRegisterBody) =>
+  send<{ outcome: AdExtensionOutcomeDTO }>(`/api/ads/groups/${seg(groupId)}/extensions/images`, jsonInit('POST', body));

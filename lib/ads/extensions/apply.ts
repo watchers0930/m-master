@@ -16,7 +16,7 @@ import type { AdAccount, AdGroup } from "@prisma/client";
 import { Prisma } from "@prisma/client";
 import { NaverAdsError, type NaverAdsClient } from "@/lib/external/naver-searchad";
 import { prisma } from "@/lib/prisma";
-import { naverAdExtensionSchema, type AdsExtensionApplyInput, type ExtensionType, type NaverAdExtension } from "@/schemas/ads-extension";
+import { naverAdExtensionSchema, type AdsExtensionApplyInput, type AnyExtensionType, type NaverAdExtension } from "@/schemas/ads-extension";
 import { isEntityId } from "@/schemas/id";
 import { assertAdsOwner } from "../access";
 import { loadOwnedAccount, notFound, withAccountClient, type AdsDeps } from "../account-core";
@@ -29,7 +29,7 @@ import { hostOf, lintExtensions, sameContent, toNaverBodies, type ExtensionBody,
 
 export const STALE_EXTENSION_CLAIM_MS = 10 * 60_000;
 export const NAVER_PER_TYPE_LIMIT = 2; // 그룹당 유형별 최대 2개(네이버 확장소재 도움말 faq/1134)
-export type ExtensionOutcome = { type: ExtensionType; result: "created" | "exists" | "limit" | "rejected"; naverId: string | null; naverCode?: number };
+export type ExtensionOutcome = { type: AnyExtensionType; result: "created" | "exists" | "limit" | "rejected"; naverId: string | null; naverCode?: number };
 export type ExtensionApplyResult = { outcomes: ExtensionOutcome[] };
 export type ExtensionDeps = AdsDeps & { fetchPage?: typeof fetch };
 
@@ -64,7 +64,8 @@ async function stillLive(client: Pick<NaverAdsClient, "get">, naverId: string): 
   return live(parsed.data);
 }
 
-type Ctx = { client: NaverAdsClient; account: AdAccount; group: AdGroup; naver: NaverAdExtension[]; now: Date };
+export type ExtensionCtx = { client: NaverAdsClient; account: AdAccount; group: AdGroup; naver: NaverAdExtension[]; now: Date };
+type Ctx = ExtensionCtx;
 
 async function markCreated(ctx: Ctx, claimId: string, e: NaverAdExtension): Promise<string> {
   await prisma.adExtension.update({
@@ -75,23 +76,33 @@ async function markCreated(ctx: Ctx, claimId: string, e: NaverAdExtension): Prom
 }
 
 /** 목록에서 같은 유형·같은 내용이면서 다른 미러가 쓰지 않는 것(재전송 없이 대조). */
-async function findSame(ctx: Ctx, body: ExtensionBody, fresh: boolean): Promise<NaverAdExtension | null> {
+async function findSame(ctx: Ctx, body: ExtensionBody, fresh: boolean, claimedAtMs: number): Promise<NaverAdExtension | null> {
   const list = fresh ? await listNaverExtensions(ctx.client, ctx.group.naverId) : ctx.naver;
   const taken = new Set((await prisma.adExtension.findMany({ where: { adAccountId: ctx.account.id, parentNaverId: ctx.group.naverId, naverId: { not: null } }, select: { naverId: true } })).map((r) => r.naverId));
+  if (body.type === "POWER_LINK_IMAGE") return newPowerLinkImage(list, taken, claimedAtMs);
   return list.find((e) => live(e) && e.type === body.type && !taken.has(e.nccAdExtensionId) && sameContent(body.type, e.adExtension, body.adExtension)) ?? null;
+}
+
+/** 파워링크 이미지는 내용으로 대조할 수 없다(네이버는 저장 경로만 돌려줌). 점유 시각 이후 네이버가 만든(regTm) 미점유 파워링크 이미지가
+ *  정확히 1개일 때만 그것으로 본다 — 0개·여러 개·regTm 없음/파싱 불가 = 모름(채택 안 함 → extension_uncertain, 재전송 없음). 적대 검토 M1(12-11). */
+export function newPowerLinkImage(list: readonly NaverAdExtension[], taken: ReadonlySet<string | null>, claimedAtMs: number): NaverAdExtension | null {
+  const SKEW_MS = 60_000;
+  const fresh = list.filter((e) => live(e) && e.type === "POWER_LINK_IMAGE" && !taken.has(e.nccAdExtensionId)
+    && typeof e.regTm === "string" && Number.isFinite(Date.parse(e.regTm)) && Date.parse(e.regTm) >= claimedAtMs - SKEW_MS);
+  return fresh.length === 1 ? fresh[0] : null;
 }
 
 async function send(ctx: Ctx, claimId: string, body: ExtensionBody): Promise<ExtensionOutcome> {
   const step = stepOf(ctx.group.naverId, body.type, claimId);
   try {
     const made = await createEntity(ctx.client, { id: ctx.account.id, ownerId: ctx.account.ownerId },
-      { step, method: "POST", path: "/ncc/ad-extensions", body: buildAdExtension(ctx.account, ctx.group.naverId, body.type, body.adExtension) },
+      { step, method: "POST", path: body.path ?? "/ncc/ad-extensions", body: buildAdExtension(ctx.account, ctx.group.naverId, body.type, body.adExtension) },
       naverAdExtensionSchema, (r) => r.nccAdExtensionId);
     return { type: body.type, result: "created", naverId: await markCreated(ctx, claimId, made) };
   } catch (error) {
     if (!(error instanceof NaverAdsError)) throw error;
     if (error.reason === "ads_uncertain") {
-      const found = await findSame(ctx, body, true);
+      const found = await findSame(ctx, body, true, ctx.now.getTime());
       if (found) return { type: body.type, result: "created", naverId: await markCreated(ctx, claimId, found) };
       throw conflict("extension_uncertain"); // 행은 creating으로 남긴다(재전송 금지)
     }
@@ -104,7 +115,8 @@ async function send(ctx: Ctx, claimId: string, body: ExtensionBody): Promise<Ext
   }
 }
 
-async function ensureExtension(ctx: Ctx, body: ExtensionBody): Promise<ExtensionOutcome> {
+/** 유형 1개 등록(점유 → 1회 전송 → 확정). 텍스트(applyExtensions)·이미지(image-apply.ts)가 같이 쓴다 — 중복 방지·재전송 금지 규칙은 여기 한 곳. */
+export async function ensureExtension(ctx: Ctx, body: ExtensionBody): Promise<ExtensionOutcome> {
   const where = { adAccountId_parentNaverId_type: { adAccountId: ctx.account.id, parentNaverId: ctx.group.naverId, type: body.type } };
   let row = await prisma.adExtension.findUnique({ where });
   if (row?.status === "created") {
@@ -122,17 +134,17 @@ async function ensureExtension(ctx: Ctx, body: ExtensionBody): Promise<Extension
     // 대조 기준은 이번 입력이 아니라 그 점유가 보낸 내용(row.content)이다 — 문구를 바꿔 다시 눌러도 먼저 만든 것을 찾는다(codex MED).
     const sent = await prisma.adOperationLog.findFirst({ where: { adAccountId: ctx.account.id, step: stepOf(ctx.group.naverId, body.type, row.id), status: { not: "failed" } }, select: { status: true, naverId: true } });
     const byLog = sent?.status === "ok" && sent.naverId ? (await listNaverExtensions(ctx.client, ctx.group.naverId)).find((e) => live(e) && e.nccAdExtensionId === sent.naverId) : undefined;
-    const found = byLog ?? await findSame(ctx, { type: body.type, adExtension: row.content }, true);
+    const found = byLog ?? await findSame(ctx, { type: body.type, adExtension: row.content }, true, row.claimedAt.getTime());
     if (found) return { type: body.type, result: "exists", naverId: await markCreated(ctx, row.id, found) };
     if (sent) throw conflict("extension_uncertain");
-    await prisma.adExtension.update({ where: { id: row.id }, data: { content: body.adExtension as Prisma.InputJsonValue } });
+    await prisma.adExtension.update({ where: { id: row.id }, data: { content: (body.stored ?? body.adExtension) as Prisma.InputJsonValue } });
     return send(ctx, row.id, body);
   }
   if (ctx.naver.filter((e) => live(e) && e.type === body.type).length >= NAVER_PER_TYPE_LIMIT) return { type: body.type, result: "limit", naverId: null };
   let claimId: string;
   try {
     claimId = (await prisma.adExtension.create({
-      data: { ownerId: ctx.account.ownerId, adAccountId: ctx.account.id, parentNaverId: ctx.group.naverId, type: body.type, content: body.adExtension as Prisma.InputJsonValue, claimedAt: ctx.now },
+      data: { ownerId: ctx.account.ownerId, adAccountId: ctx.account.id, parentNaverId: ctx.group.naverId, type: body.type, content: (body.stored ?? body.adExtension) as Prisma.InputJsonValue, claimedAt: ctx.now },
       select: { id: true },
     })).id;
   } catch (error) {

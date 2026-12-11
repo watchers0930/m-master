@@ -63,3 +63,34 @@ export async function generateThumbnail(
     revised_prompt: image.revised_prompt ?? prompt,
   };
 }
+
+export type ImagesClient = Pick<OpenAI, 'images'>;
+export class ImageModelUnsupportedError extends Error { name = 'ImageModelUnsupportedError'; }
+export class ImageCallError extends Error {
+  name = 'ImageCallError';
+  constructor(public errorType: string, public status?: number) { super(); }
+}
+export class ImageResponseError extends Error { name = 'ImageResponseError'; }
+
+export function assertSquareIconModel(): string {
+  const model = getImageModel();
+  if (!isGptImageModel(model)) throw new ImageModelUnsupportedError();
+  return model;
+}
+
+export async function generateSquareIcon(prompt: string, client?: ImagesClient): Promise<{ b64: string; model: string }> {
+  const model = assertSquareIconModel();
+  let response;
+  try {
+    response = await (client ?? getClient()).images.generate({
+      model, prompt, n: 1, size: '1024x1024', quality: 'medium', output_format: 'png', background: 'opaque',
+    }, { timeout: 120_000, maxRetries: 0 });
+  } catch (error) {
+    const type = error instanceof Error ? error.name : 'UnknownError';
+    const status = typeof error === 'object' && error !== null && 'status' in error && typeof error.status === 'number' ? error.status : undefined;
+    throw new ImageCallError(type, status);
+  }
+  const b64 = response.data?.[0]?.b64_json;
+  if (!b64) throw new ImageResponseError();
+  return { b64, model };
+}

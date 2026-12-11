@@ -85,6 +85,10 @@ export async function checkContentLimit(
   }
 }
 
+export class CostLimitExceededError extends Error {
+  name = "CostLimitExceededError";
+}
+
 export async function checkCostLimit(
   userId: string,
   plan: string,
@@ -105,7 +109,7 @@ export async function checkCostLimit(
 
   const totalKrw = result._sum.krw ?? 0;
   if (totalKrw >= limits.costLimitKrw) {
-    throw new Error(
+    throw new CostLimitExceededError(
       `월간 AI 비용 한도 초과 (${limits.costLimitKrw.toLocaleString()}원). 플랜을 업그레이드하세요.`,
     );
   }

@@ -1,4 +1,11 @@
 import type { TrackingCheck } from "@/lib/ads/tracking/check";
+import type { ImageSlot } from '@/lib/ads/extensions/image-slots';
+
+export type AdImageCheck = { hasText: boolean; hasLogo: boolean; hasContact: boolean; hasBorderOrMargin: boolean; isComposite: boolean; notes: string };
+export type AdImageDraftDTO = { slot: ImageSlot; label: string; b64Png: string; check: AdImageCheck | null; costKrw: number };
+export type AdImageFailureCode = 'ads_image_unavailable' | 'ads_image_invalid' | 'ads_image_too_large';
+export type AdImageDraftFailureDTO = { slot: ImageSlot; code: AdImageFailureCode; message: string; costKrw: number; chargeUnknown: boolean };
+export type AdImageDraftsDTO = { images: AdImageDraftDTO[]; failed: AdImageDraftFailureDTO[]; costKrw: number };
 // types/ads.ts — 광고 API 응답 DTO(서버·클라이언트 공용). 키 원문·암호문은 어떤 DTO에도 없다(화면엔 keyLast4만).
 
 export type AdAccountStatus = "active" | "invalid_key" | "disconnecting" | "disabled"; // disconnecting = 해제 진행 중(다른 모든 호출 거부)
@@ -178,5 +185,5 @@ export type AdSubLinkDraft = { name: string; url: string };
 export type AdExtensionDraftBody = { headline?: string; promo?: string; subLinks?: AdSubLinkDraft[] };
 export type AdExtensionIssueDTO = { target: 'headline' | 'promo' | 'subLinks'; index: number | null; rule: string; message: string };
 export type AdExtensionDraftDTO = { draft: AdExtensionDraftBody; issues: AdExtensionIssueDTO[]; pages: { url: string; title: string | null }[]; landingHost: string; costKrw: number };
-export type AdExtensionOutcomeDTO = { type: 'HEADLINE' | 'DESCRIPTION' | 'SUB_LINKS'; result: 'created' | 'exists' | 'limit' | 'rejected'; naverId: string | null; naverCode?: number };
+export type AdExtensionOutcomeDTO = { type: 'HEADLINE' | 'DESCRIPTION' | 'SUB_LINKS' | 'POWER_LINK_IMAGE' | 'IMAGE_SUB_LINKS'; result: 'created' | 'exists' | 'limit' | 'rejected'; naverId: string | null; naverCode?: number };
 export type AdExtensionApplyDTO = { outcomes: AdExtensionOutcomeDTO[] };

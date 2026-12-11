@@ -5,6 +5,10 @@ import { NAVER_ID_RE } from "@/schemas/ads";
 
 export const EXTENSION_TYPES = ["HEADLINE", "DESCRIPTION", "SUB_LINKS"] as const;
 export type ExtensionType = (typeof EXTENSION_TYPES)[number];
+/** 이미지 확장소재(12-11) — 등록은 POST /ncc/ad-extensions/create, imagePath에 data URI(filename 필수)(공식 답변 searchad-apidoc #1556). */
+export const IMAGE_EXTENSION_TYPES = ["POWER_LINK_IMAGE", "IMAGE_SUB_LINKS"] as const;
+export type ImageExtensionType = (typeof IMAGE_EXTENSION_TYPES)[number];
+export type AnyExtensionType = ExtensionType | ImageExtensionType;
 const MAX_TEXT_INPUT = 200; // 형태 상한(입력 방어). 실제 한도(15·14·6자)는 린터
 const MAX_URL_INPUT = 500;
 export const MAX_SUB_LINKS_INPUT = 10;
@@ -37,6 +41,7 @@ export const naverAdExtensionSchema = z.object({
   inspectStatus: optText,
   status: optText,
   delFlag: z.boolean().optional(),
+  regTm: optText.catch(null), // 생성 시각(파워링크 이미지 불확실 채택에만 씀 — 형태가 달라도 목록을 깨지 않게 null)
   adExtension: z.unknown().optional(),
 });
 export type NaverAdExtension = z.infer<typeof naverAdExtensionSchema>;

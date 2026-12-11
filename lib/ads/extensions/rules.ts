@@ -3,14 +3,15 @@
 //   추가제목(HEADLINE) 1~15자 · 홍보문구(DESCRIPTION) 1~14자 · 서브링크(SUB_LINKS) 3~4개, 링크 이름 1~6자, https, 광고 사이트(랜딩)와 같은 호스트.
 //   문자 종류·최상급 표현은 소재와 같은 엔진(lint.ts lintExtensionText) — 확장소재는 '·'도 막는다(실측 pattern 위반).
 // 빈 문자열·빈 배열은 '그 종류는 만들지 않음'이다(위반 아님).
-import type { ExtensionType } from "@/schemas/ads-extension";
+import type { AnyExtensionType } from "@/schemas/ads-extension";
 import { lintExtensionText } from "../lint";
 
 export type SubLinkDraft = { name: string; url: string };
 export type ExtensionDraft = { headline?: string; promo?: string; subLinks?: SubLinkDraft[] };
 export type ExtensionTarget = "headline" | "promo" | "subLinks";
 export type ExtensionIssue = { target: ExtensionTarget; index: number | null; rule: string; message: string };
-export type ExtensionBody = { type: ExtensionType; adExtension: unknown };
+/** path: 보낼 네이버 경로(기본 /ncc/ad-extensions, 이미지는 /create). stored: DB 점유 행에 남길 내용(이미지는 원본 대신 해시 — 없으면 adExtension). */
+export type ExtensionBody = { type: AnyExtensionType; adExtension: unknown; path?: string; stored?: unknown };
 
 export const SUB_LINKS_MIN = 3;
 export const SUB_LINKS_MAX = 4;
@@ -74,9 +75,12 @@ export function toNaverBodies(d: ExtensionDraft): ExtensionBody[] {
 }
 
 /** 네이버가 돌려준 adExtension과 보낸 본문이 같은가(재전송 없이 대조할 때). 이름·주소만 비교한다. */
-export function sameContent(type: ExtensionType, a: unknown, b: unknown): boolean {
+export function sameContent(type: AnyExtensionType, a: unknown, b: unknown): boolean {
   const norm = (v: unknown): string | null => {
-    if (type === "SUB_LINKS") {
+    // 파워링크 이미지는 대조할 글자가 없다(네이버는 저장 경로만 돌려줌) → 같다고 보지 않는다(불확실하면 재전송 대신 extension_uncertain).
+    if (type === "POWER_LINK_IMAGE") return null;
+    // 이미지형 서브링크는 이름·연결 주소로 대조한다(이미지는 해시 vs 저장 경로라 비교 불가).
+    if (type === "SUB_LINKS" || type === "IMAGE_SUB_LINKS") {
       if (!Array.isArray(v)) return null;
       return JSON.stringify(v.map((x) => [text((x as { name?: string })?.name), String((x as { final?: string })?.final ?? "").trim()]));
     }

@@ -1,6 +1,6 @@
 // app/(dashboard)/ads/components/ExtensionsCard.tsx
 // 적용된 제안의 광고그룹별 확장소재(3.6단계): 펼치면 네이버 현황(대장이 직접 만든 것 포함)을 1번 읽고, 'AI 초안' → 편집 → 등록.
-// 광고그룹 목록은 계정 개요(DB 미러, ProposalEntities와 같은 쿼리 캐시)에서 이 제안의 것만 고른다. 이미지 확장소재는 안내만(ImageGuide).
+// 광고그룹 목록은 계정 개요(DB 미러, ProposalEntities와 같은 쿼리 캐시)에서 이 제안의 것만 고른다. 이미지 확장소재는 시안 제작·내려받기 + 대장 직접 등록(ImageGuide).
 'use client';
 
 import { useState } from 'react';
@@ -68,7 +68,7 @@ export function ExtensionsCard({ proposalId, accountId }: { proposalId: string; 
           {open === g.id && <GroupPanel group={g} />}
         </div>
       ))}
-      <div style={{ borderTop: '1px solid var(--border2)', padding: 16 }}><ImageGuide /></div>
+      <div style={{ borderTop: '1px solid var(--border2)', padding: 16 }}><ImageGuide groups={groups} /></div>
     </Card>
   );
 }

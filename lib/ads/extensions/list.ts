@@ -2,10 +2,10 @@
 // MINTEQ 미러(ad_extensions created)에 있는 것은 mine=true, 그 검수 상태·켜짐은 읽은 값으로 갱신한다(동기화 쓰기).
 import type { AdExtensionDTO, AdExtensionPendingDTO, AdGroupExtensionsDTO } from "@/types/ads";
 import { prisma } from "@/lib/prisma";
-import { EXTENSION_TYPES, type ExtensionType, type NaverAdExtension } from "@/schemas/ads-extension";
+import { EXTENSION_TYPES, IMAGE_EXTENSION_TYPES, type AnyExtensionType, type NaverAdExtension } from "@/schemas/ads-extension";
 import { notFound, withAccountClient, type AdsDeps } from "../account-core";
 import { AdsHttpError } from "../http";
-import { listNaverExtensions, loadOwnedGroup, STALE_EXTENSION_CLAIM_MS } from "./apply";
+import { listNaverExtensions, loadOwnedGroup, newPowerLinkImage, STALE_EXTENSION_CLAIM_MS } from "./apply";
 import { sameContent } from "./rules";
 
 const TYPE_LABEL: Readonly<Record<string, string>> = {
@@ -50,7 +50,8 @@ export async function groupExtensions(ownerId: string, groupId: string, deps: Ad
  */
 export async function releaseExtension(ownerId: string, groupId: string, type: unknown, deps: AdsDeps = {}): Promise<{ result: "adopted" | "released" }> {
   const { group, account } = await loadOwnedGroup(ownerId, groupId);
-  if (typeof type !== "string" || !(EXTENSION_TYPES as readonly string[]).includes(type)) throw notFound();
+  // 이미지 유형(12-11)도 같은 점유·원장 규칙으로 등록하므로 풀기도 같이 받는다(apply.ts ensureExtension 단일 경로)
+  if (typeof type !== "string" || !([...EXTENSION_TYPES, ...IMAGE_EXTENSION_TYPES] as readonly string[]).includes(type)) throw notFound();
   const row = await prisma.adExtension.findUnique({ where: { adAccountId_parentNaverId_type: { adAccountId: account.id, parentNaverId: group.naverId, type } } });
   if (!row || row.status !== "creating") throw notFound();
   const now = (deps.now ?? (() => new Date()))();
@@ -62,7 +63,8 @@ export async function releaseExtension(ownerId: string, groupId: string, type: u
   const taken = new Set(rowsTaken(await prisma.adExtension.findMany({ where: { adAccountId: account.id, parentNaverId: group.naverId, naverId: { not: null } }, select: { naverId: true } })));
   const alive = (e: (typeof naver)[number]) => e.delFlag !== true && e.status !== "DELETED";
   const found = (log?.naverId ? naver.find((e) => alive(e) && e.nccAdExtensionId === log.naverId) : undefined)
-    ?? naver.find((e) => alive(e) && e.type === type && !taken.has(e.nccAdExtensionId) && sameContent(type as ExtensionType, e.adExtension, row.content));
+    ?? (type === "POWER_LINK_IMAGE" ? newPowerLinkImage(naver, taken, row.claimedAt.getTime()) ?? undefined
+      : naver.find((e) => alive(e) && e.type === type && !taken.has(e.nccAdExtensionId) && sameContent(type as AnyExtensionType, e.adExtension, row.content)));
   const where = { id: row.id, status: "creating", claimedAt: row.claimedAt };
   if (found) {
     const { count } = await prisma.adExtension.updateMany({ where, data: { status: "created", naverId: found.nccAdExtensionId, inspectStatus: found.inspectStatus ?? null, userLock: found.userLock ?? null, lastSyncedAt: now } });
