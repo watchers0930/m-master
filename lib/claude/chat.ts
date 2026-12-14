@@ -98,7 +98,7 @@ export async function reviewContent(
 submit_scores 함수를 반드시 호출하여 점수를 제출하세요.`;
 
   const response = await client.chat.completions.create({
-    ...chatParams('tool', { maxOutput: 1024 }),
+    ...chatParams('tool', { maxOutput: 1024, tools: true }),
     messages: [
       { role: 'system', content: systemPrompt },
       { role: 'user', content: `채널: ${channel}\n\n텍스트:\n${text}` },

@@ -57,7 +57,7 @@ export async function generateReport(ownerId: string, input: z.infer<typeof cons
     const id = claim.row.id;
     await beginAttempt(ownerId, id, attemptId);
     let rejected = false;
-    const ask = (body: typeof messages | ReturnType<typeof repairPrompt>) => client.chat.completions.create({ ...chatParams("tool", { maxOutput: MAX_OUTPUT_TOKENS }), messages: body,
+    const ask = (body: typeof messages | ReturnType<typeof repairPrompt>) => client.chat.completions.create({ ...chatParams("tool", { maxOutput: MAX_OUTPUT_TOKENS, tools: true }), messages: body,
         tools: [strategyTool], parallel_tool_calls: false,
         tool_choice: { type: "function", function: { name: "submit_strategy" } },
     }, { maxRetries: 0, timeout: 60000 });

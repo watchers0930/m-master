@@ -7,17 +7,19 @@ import { pipelineOwners } from './owners';
 import { ensureWeeklyPlan } from './weekly-plan';
 import { claimPipelineRun,finishPipelineRun } from './run-claim';
 import { recommendationSearchKeyword } from '@/lib/topics/recommendation-keywords';
+/** 원고 1건 최악 시간: 호출 제한 150초(lib/openai/models.ts LONG_CALL_OPTIONS) + 검수·이미지·저장 — 남은 시간이 이보다 적으면 새 원고를 시작하지 않는다. */
+const ITEM_BUDGET_MS = 180000;
 export async function generateDailyContent(deadline=Date.now()+240000) {
   const result={ ok:true,generated:0,skipped:[] as { owner_id:string;reason:string }[],failed:0,deadline_hit:false };
   const today=getTodayKST();
   for await (const owner of pipelineOwners()) {
-    if (Date.now()+100000>=deadline) { result.deadline_hit=true;break; }
+    if (Date.now()+ITEM_BUDGET_MS>=deadline) { result.deadline_hit=true;break; }
     try {
       await ensureWeeklyPlan(owner.ownerId,owner.domainId);
       const items=await prisma.contentPlanItem.findMany({ where:{ scheduledDate:today,status:{ in:['planned','generating','failed'] },
         contentJobId:null,plan:{ ownerId:owner.ownerId,status:'active',autoGenerate:true } },select:{ id:true,topic:true,topicRecommendationId:true },orderBy:{ sortOrder:'asc' },take:7 });
       for (const item of items) {
-        if (Date.now()+100000>=deadline) { result.deadline_hit=true;break; }
+        if (Date.now()+ITEM_BUDGET_MS>=deadline) { result.deadline_hit=true;break; }
         const plan=await getUserPlan(owner.ownerId);
         try { await checkCostLimit(owner.ownerId,plan); await checkContentLimit(owner.ownerId,plan); }
         catch { result.skipped.push({ owner_id:owner.ownerId,reason:'plan_limit' });break; }

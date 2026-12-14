@@ -2,6 +2,8 @@
 // GET  /api/ab-test  — 본인 ab_tests 목록
 
 import { NextRequest, NextResponse } from 'next/server';
+
+export const maxDuration = 300; // 변형 B 원고 생성(추론 모델) + 검수·이미지
 import { z } from 'zod';
 import { requireSession } from '@/lib/auth';
 import { entityId } from '@/schemas/id';

@@ -5,7 +5,7 @@
 //   JSON.stringify가 따옴표·줄바꿈을 이스케이프하므로 데이터가 새 필드나 새 메시지를 만들 수 없다.
 // - 교정(1회): 원래 대화 + 직전 답 + 서버 거절 사유(고정 문구 + 줄바꿈 + JSON 배열). 진짜 방어는 서버 검사(proposal-check.ts)다.
 import { calcChatKrw, type ChatUsage } from "@/lib/claude/chat";
-import { AI_TASKS } from "@/lib/openai/models";
+import { AI_TASKS, maxCompletionTokens } from "@/lib/openai/models";
 import type { AdProposalKind, ProposalSourceKeyword } from "@/types/ads";
 import { MAX_CREATIVES, MAX_GROUPS, MAX_KEYWORDS_PER_GROUP } from "@/schemas/ads-proposal";
 import { MIN_BID_KRW, proposalBidCeiling, type Caps } from "./invariants";
@@ -65,10 +65,11 @@ export function repairMessages(messages: readonly ChatMessage[], previous: strin
   ];
 }
 
-/** 응답에 사용량이 없을 때의 보수적 추정(0원 기록 금지): 입력 1바이트=1토큰 + 출력 상한. */
+/** 응답에 사용량이 없을 때의 보수적 추정(0원 기록 금지): 입력 1바이트=1토큰 + 출력 상한(추론 토큰 포함). */
 export function estimateUsage(messages: readonly ChatMessage[]): ChatUsage {
   const prompt = Buffer.byteLength(messages.map((m) => m.content).join(""), "utf8");
-  return { prompt_tokens: prompt, completion_tokens: MAX_OUTPUT_TOKENS, total_tokens: prompt + MAX_OUTPUT_TOKENS };
+  const completion = maxCompletionTokens(PROPOSAL_TASK, MAX_OUTPUT_TOKENS);
+  return { prompt_tokens: prompt, completion_tokens: completion, total_tokens: prompt + completion };
 }
 
 export { calcChatKrw };

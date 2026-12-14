@@ -11,6 +11,7 @@ import { config } from 'dotenv'; config({ path: '.env.local' });
   const { VERSIONS, MAX_OUTPUT_TOKENS, MAX_REPAIR_CALLS, strategyTool, buildPrompt, repairPrompt } = await import('@/lib/consulting/prompt');
   const { judgeStrategy } = await import('@/lib/consulting/judge');
   const { getClient } = await import('@/lib/claude/chat');
+  const { chatParams } = await import('@/lib/openai/models'); // 운영 호출(lib/consulting/generate.ts)과 같은 파라미터
   const row = await prisma.consultingReport.findUnique({ where: { id: reportId }, select: { inputSnapshot: true, schemaVersion: true, status: true, failCode: true } });
   await prisma.$disconnect();
   if (!row) { console.error('리포트를 찾지 못했습니다.'); process.exit(1); }
@@ -18,8 +19,8 @@ import { config } from 'dotenv'; config({ path: '.env.local' });
   // eslint-disable-next-line @typescript-eslint/no-explicit-any -- the frozen snapshot is validated by parseConsultingSnapshot.
   const snapshot = parseConsultingSnapshot(row.inputSnapshot, row.schemaVersion) as any;
   const messages = buildPrompt(snapshot);
-  const ask = (body: Parameters<typeof repairPrompt>[0] | ReturnType<typeof repairPrompt>) => getClient().chat.completions.create({ model: VERSIONS.model,
-    messages: body, max_tokens: MAX_OUTPUT_TOKENS, tools: [strategyTool], parallel_tool_calls: false,
+  const ask = (body: Parameters<typeof repairPrompt>[0] | ReturnType<typeof repairPrompt>) => getClient().chat.completions.create({ ...chatParams('tool', { maxOutput: MAX_OUTPUT_TOKENS, tools: true }),
+    messages: body, tools: [strategyTool], parallel_tool_calls: false,
     tool_choice: { type: 'function', function: { name: 'submit_strategy' } } }, { maxRetries: 0, timeout: 60000 });
   let passed = 0;
   for (let run = 1; run <= Number(times); run++) {

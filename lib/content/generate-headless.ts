@@ -16,7 +16,7 @@ import {
   reviewContent,
   toChatUsage,
 } from '@/lib/claude/chat';
-import { AI_TASKS, chatParams } from '@/lib/openai/models';
+import { AI_TASKS, assertCompleteDraft, chatParams, LONG_CALL_OPTIONS } from '@/lib/openai/models';
 import { translateImagePrompts, calcHaikuKrw } from '@/lib/claude/translate';
 import { ensureMinimumMarkers, extractImagePrompts, searchMany } from '@/lib/unsplash/search';
 import { ensureBrandLink } from '@/lib/content/brand-link';
@@ -106,7 +106,7 @@ export async function generateContentHeadless(
       { role: 'system', content: systemPrompt },
       { role: 'user', content: userPrompt },
     ],
-  });
+  }, LONG_CALL_OPTIONS);
 
   let text = response.choices[0]?.message?.content ?? '';
 
@@ -118,6 +118,8 @@ export async function generateContentHeadless(
     { kind:'chat',tokensIn:usage.prompt_tokens,tokensOut:usage.completion_tokens,krw:chatKrw },
     ...(embeddingTokens>0 ? [{ kind:'embedding' as const,tokensIn:embeddingTokens,tokensOut:0,krw:embedKrw }]:[]),
   ]);
+  // 추론 토큰이 상한을 먹어 잘리거나 빈 원고는 초안으로 저장하지 않는다(비용은 위에서 이미 기록)
+  assertCompleteDraft(response.choices[0]?.finish_reason, text);
 
   // 본문 마커 폴백
   text = ensureMinimumMarkers(text, channel === 'blog' ? 6 : 5);

@@ -1,6 +1,6 @@
 import { buildUserPrompt } from '@/lib/claude/fact-policy';
 import { checkContentFacts, isBrandVoiceChannel } from './fact-check';
-import { persistGeneratedContent, type GenerationCost } from '@/lib/content/persist-generated';
+import { persistGeneratedContent, recordGenerationCosts, type GenerationCost, type RecordedCost } from '@/lib/content/persist-generated';
 // POST → 예산체크 → RAG → GPT-4o (SSE stream) → 검수 → DB insert
 import { z } from 'zod';
 import { withSearchKeyword } from '@/lib/content/search-keyword';
@@ -15,7 +15,7 @@ import {
   reviewContent,
   toChatUsage,
 } from '@/lib/claude/chat';
-import { AI_TASKS, chatParams } from '@/lib/openai/models';
+import { AI_TASKS, assertCompleteDraft, chatParams, LONG_CALL_OPTIONS } from '@/lib/openai/models';
 import { translateImagePrompts, calcHaikuKrw } from '@/lib/claude/translate';
 import { ensureMinimumMarkers, extractImagePrompts, searchMany } from '@/lib/unsplash/search';
 import { ensureBrandLink } from '@/lib/content/brand-link';
@@ -111,9 +111,10 @@ export async function streamGenerate(ownerId: string, body: unknown): Promise<Re
           ],
           stream: true,
           stream_options: { include_usage: true },
-        });
+        }, LONG_CALL_OPTIONS);
 
         let streamUsage: { prompt_tokens?: number; completion_tokens?: number; total_tokens?: number } | null = null;
+        let finishReason: string | null | undefined;
 
         for await (const chunk of openaiStream) {
           const delta = chunk.choices[0]?.delta?.content;
@@ -121,6 +122,7 @@ export async function streamGenerate(ownerId: string, body: unknown): Promise<Re
             text += delta;
             send({ type: 'delta', text: delta });
           }
+          if (chunk.choices[0]?.finish_reason) finishReason = chunk.choices[0].finish_reason;
           if (chunk.usage) {
             streamUsage = chunk.usage;
           }
@@ -128,6 +130,14 @@ export async function streamGenerate(ownerId: string, body: unknown): Promise<Re
 
         const usage = toChatUsage(streamUsage);
         const chatKrw = calcChatKrw(usage, AI_TASKS.analysis.model);
+        const embedKrw = calcEmbeddingKrw(embeddingTokens);
+        // 유료 응답 직후 원장 기록(headless 와 같은 방식) — 추론 모델은 느려서 뒤 단계(검수·이미지·저장)에서 함수 시간 한도에 걸려도 비용이 남는다.
+        const recordedCosts = await recordGenerationCosts(ownerId, [
+          { kind:'chat',tokensIn:usage.prompt_tokens,tokensOut:usage.completion_tokens,krw:chatKrw },
+          ...(embeddingTokens>0 ? [{ kind:'embedding' as const,tokensIn:embeddingTokens,tokensOut:0,krw:embedKrw }]:[]),
+        ]);
+        // 잘린(출력 상한)·빈 원고는 초안으로 저장하지 않는다(비용은 위에서 기록)
+        assertCompleteDraft(finishReason, text);
 
         // 본문 마커 폴백을 먼저 적용 (이후 작업들이 갱신된 text를 참조)
         text = ensureMinimumMarkers(text, req.channel === 'blog' ? 6 : 5);
@@ -176,12 +186,10 @@ export async function streamGenerate(ownerId: string, body: unknown): Promise<Re
         }
 
         // 11) 비용
-        const embedKrw = calcEmbeddingKrw(embeddingTokens);
         const totalKrw = chatKrw + embedKrw + translateKrw;
 
-        // 12) DB insert
-        const costs: GenerationCost[] = [{ kind:'chat',tokensIn:usage.prompt_tokens,tokensOut:usage.completion_tokens,krw:chatKrw }];
-        if (embeddingTokens > 0) costs.push({ kind:'embedding',tokensIn:embeddingTokens,tokensOut:0,krw:embedKrw });
+        // 12) DB insert — 원고·임베딩 비용은 응답 직후 기록한 행을 연결한다
+        const costs: (GenerationCost | RecordedCost)[] = [...recordedCosts];
         if (translateKrw > 0) costs.push({ kind:'chat',tokensIn:0,tokensOut:0,krw:translateKrw });
         if (externalContext) costs.push({ kind:'external',tokensIn:0,tokensOut:0,krw:0 });
         const contentData = await persistGeneratedContent({ origin: 'manual',

@@ -243,7 +243,7 @@ export async function recommendTopFive(input: RecommendInput): Promise<Recommend
 
   input.onDispatch?.();
   const response = await client.chat.completions.create({
-    ...chatParams('tool', { maxOutput: 2048 }),
+    ...chatParams('tool', { maxOutput: 2048, tools: true }),
     messages: [
       { role: 'system', content: systemPrompt },
       { role: 'user', content: userPrompt },

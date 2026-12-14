@@ -1,6 +1,6 @@
 import { buildUserPrompt } from '@/lib/claude/fact-policy';
 import { checkContentFacts, isBrandVoiceChannel } from '@/lib/content/fact-check';
-import { persistGeneratedContent, type GenerationCost } from '@/lib/content/persist-generated';
+import { persistGeneratedContent, recordGenerationCosts, type GenerationCost, type RecordedCost } from '@/lib/content/persist-generated';
 import { ensureBrandLink } from '@/lib/content/brand-link';
 // lib/ab-test/generate-pair.ts — A/B 변형 동시 생성 + 롤백
 // GPT-4o 비스트리밍 호출
@@ -13,7 +13,7 @@ import {
   toChatUsage,
   type ChatUsage,
 } from '@/lib/claude/chat';
-import { AI_TASKS, chatParams } from '@/lib/openai/models';
+import { AI_TASKS, assertCompleteDraft, chatParams, LONG_CALL_OPTIONS } from '@/lib/openai/models';
 import { calcHaikuKrw, translateImagePrompts } from '@/lib/claude/translate';
 import { extractImagePrompts, searchMany } from '@/lib/unsplash/search';
 import { calcEmbeddingKrw } from '@/lib/openai/embedding';
@@ -109,15 +109,17 @@ async function generateOneVariant(
       { role: 'system', content: systemPrompt },
       { role: 'user', content: userPrompt },
     ],
-  });
+  }, LONG_CALL_OPTIONS);
 
   const raw = completion.choices[0]?.message?.content ?? '';
-  if (!raw) throw new Error(`variant ${variantKey} 텍스트 빈 응답`);
-  // 자사 링크 보정 (자리표시·누락 → 설정의 실제 주소) — 일반 생성 경로와 동일
-  const text = ensureBrandLink(raw, settings.brand_guide, opts.channel);
-
   const usage: ChatUsage = toChatUsage(completion.usage);
   const chatKrw = calcChatKrw(usage, AI_TASKS.analysis.model);
+  // 유료 응답 직후 원장 기록(일반 생성 경로와 같은 방식) — 잘린·빈 원고로 실패하거나 뒤 단계에서 죽어도 비용이 남는다.
+  const recordedChat = await recordGenerationCosts(opts.ownerId, [{ kind:'chat',tokensIn:usage.prompt_tokens,tokensOut:usage.completion_tokens,krw:chatKrw }]);
+  if (!raw) throw new Error(`variant ${variantKey} 텍스트 빈 응답`);
+  assertCompleteDraft(completion.choices[0]?.finish_reason, raw);
+  // 자사 링크 보정 (자리표시·누락 → 설정의 실제 주소) — 일반 생성 경로와 동일
+  const text = ensureBrandLink(raw, settings.brand_guide, opts.channel);
 
   // 2~3) 검수 + 본문 이미지 병렬 실행
   const [reviewSettled, bodyImgsSettled] = await Promise.allSettled([
@@ -157,7 +159,7 @@ async function generateOneVariant(
   const totalKrw = chatKrw + translateKrw;
 
   // 5) contents insert (prisma — owner_id 명시)
-  const costs: GenerationCost[] = [{ kind:'chat',tokensIn:usage.prompt_tokens,tokensOut:usage.completion_tokens,krw:chatKrw }];
+  const costs: (GenerationCost | RecordedCost)[] = [...recordedChat];
   if (translateKrw > 0) costs.push({ kind:'chat',tokensIn:0,tokensOut:0,krw:translateKrw });
   if (variantKey === 'a' && embeddingTokens > 0) costs.push({ kind:'embedding',tokensIn:embeddingTokens,tokensOut:0,krw:calcEmbeddingKrw(embeddingTokens) });
   const contentData = await persistGeneratedContent({ origin: 'manual',

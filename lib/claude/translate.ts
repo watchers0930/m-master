@@ -48,7 +48,7 @@ submit_translations 함수를 반드시 호출하여 결과를 제출하세요.`
   ].join('\n');
 
   const response = await client.chat.completions.create({
-    ...chatParams('tool', { maxOutput: 1024 }),
+    ...chatParams('tool', { maxOutput: 1024, tools: true }),
     messages: [
       { role: 'system', content: systemPrompt },
       { role: 'user', content: userPrompt },

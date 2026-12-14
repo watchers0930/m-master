@@ -42,20 +42,39 @@ export function modelKrw(model: string, promptTokens: number, completionTokens: 
   return Math.ceil(((promptTokens * price.input + completionTokens * price.output) / 1_000_000) * KRW_PER_USD);
 }
 
-/** 추론 토큰이 출력 상한을 먼저 써 버려 빈 답이 되지 않도록 추론이 켜진 작업에 더해 주는 여유분. */
-export const REASONING_HEADROOM_TOKENS = 4000;
+/** 추론 토큰이 출력 상한을 먼저 써 버려 빈 답이 되지 않도록 추론이 켜진 작업에 더해 주는 여유분(쓴 만큼만 과금). */
+export const REASONING_HEADROOM_TOKENS = 8000;
+
+/** 긴 생성(원고) 1회 호출 옵션 — SDK 기본(600초·재시도 2회)이면 느린 응답·5xx 재시도가 함수 한도를 넘기고 중복 과금된다. */
+export const LONG_CALL_OPTIONS = { timeout: 150_000, maxRetries: 0 } as const;
 
 /**
  * 작업 종류에 맞는 chat.completions 파라미터.
  * - 추론 모델은 max_tokens 대신 max_completion_tokens(추론 토큰 포함)를 쓴다.
  * - temperature 는 추론 강도 none 일 때만 받는다(솔은 기본값 1만 허용 — 12-14 실측 400).
  */
-export function chatParams(task: AiTask, opts: { maxOutput: number; temperature?: number }) {
+export function chatParams(task: AiTask, opts: { maxOutput: number; temperature?: number; tools?: boolean }) {
   const { model, effort } = AI_TASKS[task];
+  // 추론이 켜진 모델은 Chat Completions 에서 function tools 를 거절한다(12-14 실측 400) — 표를 바꿀 때 조용히 깨지지 않게 막는다.
+  if (opts.tools && effort !== 'none') throw new Error(`tools_require_effort_none:${task}`);
   return {
     model,
     reasoning_effort: effort,
     max_completion_tokens: opts.maxOutput + (effort === 'none' ? 0 : REASONING_HEADROOM_TOKENS),
     ...(effort === 'none' && opts.temperature !== undefined ? { temperature: opts.temperature } : {}),
   };
+}
+
+/** 사전 예약·사용량 추정용: 이 작업 호출이 쓸 수 있는 최대 출력(추론 토큰 포함) 토큰. */
+export function maxCompletionTokens(task: AiTask, maxOutput: number) {
+  return chatParams(task, { maxOutput }).max_completion_tokens;
+}
+
+/** 원고 최소 길이 — 이보다 짧으면 정상 원고로 보지 않는다(빈 답·추론만 하고 끝난 답). */
+export const MIN_DRAFT_CHARS = 200;
+
+/** 출력 상한에 걸려 잘린(finish_reason=length) 원고나 사실상 빈 원고는 실패로 던진다(비용 기록 뒤에 부른다). */
+export function assertCompleteDraft(finishReason: string | null | undefined, text: string) {
+  if (finishReason === 'length') throw new Error('generation_truncated');
+  if (text.trim().length < MIN_DRAFT_CHARS) throw new Error('generation_empty');
 }

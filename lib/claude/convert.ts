@@ -131,9 +131,11 @@ export async function convertBlogToChannel(
   ].join('\n');
 
   const maxTokens = channel === 'naver_cafe' ? 400 : 2500;
+  // 카페는 제목·태그만(본문은 블로그 원문 그대로) → mechanical. 인스타·페북은 본문을 다시 쓰므로 법률 문장이 걸린 analysis(12-14 독립 검토 M4).
+  const task = channel === 'naver_cafe' ? 'mechanical' : 'analysis';
 
   const response = await client.chat.completions.create({
-    ...chatParams('mechanical', { maxOutput: maxTokens }),
+    ...chatParams(task, { maxOutput: maxTokens }),
     messages: [
       { role: 'system', content: systemPrompt },
       { role: 'user', content: userPrompt },
@@ -144,7 +146,7 @@ export async function convertBlogToChannel(
   if (!rawText) throw new Error(`${channel} 변환 텍스트 빈 응답`);
 
   const usage = toChatUsage(response.usage);
-  const krw = calcChatKrw(usage, AI_TASKS.mechanical.model);
+  const krw = calcChatKrw(usage, AI_TASKS[task].model);
 
   // naver_cafe: AI 출력은 [제목]/[태그]만 쓰고, 본문은 승인된 블로그 본문 그대로(모델이 본문을 써 와도 버린다)
   if (channel === 'naver_cafe') {

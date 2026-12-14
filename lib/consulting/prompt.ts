@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { consultingStrategySchema } from "@/schemas/consulting";
 import { calcChatKrw } from "@/lib/claude/chat";
-import { AI_TASKS } from "@/lib/openai/models";
+import { AI_TASKS, maxCompletionTokens } from "@/lib/openai/models";
 import type { ConsultingLlmSnapshot } from "@/types/consulting";
 /** A full snapshot (sends its llmInput) or an LLM projection being fitted. */
 type PromptInput = ConsultingLlmSnapshot & { llmInput?: ConsultingLlmSnapshot };
@@ -19,7 +19,9 @@ export const MAX_INPUT_BYTES = 80000;
 export const MAX_REPAIR_CALLS = 1;
 // A byte per token plus tool/message overhead is a conservative upper bound for UTF-8 input; a repair call
 // re-sends the input plus the rejected answer, so it is bounded by the same input ceiling plus one output.
-const CALL_RESERVE_KRW = calcChatKrw({ prompt_tokens: MAX_INPUT_BYTES + 8192 + MAX_OUTPUT_TOKENS, completion_tokens: MAX_OUTPUT_TOKENS, total_tokens: MAX_INPUT_BYTES + 8192 + 2 * MAX_OUTPUT_TOKENS }, VERSIONS.model);
+// 출력은 추론 토큰까지 포함한 최대치로 잡는다(작업 종류가 추론 모델로 바뀌어도 예약이 실제보다 작아지지 않게).
+const MAX_COMPLETION = maxCompletionTokens("tool", MAX_OUTPUT_TOKENS);
+const CALL_RESERVE_KRW = calcChatKrw({ prompt_tokens: MAX_INPUT_BYTES + 8192 + MAX_COMPLETION, completion_tokens: MAX_COMPLETION, total_tokens: MAX_INPUT_BYTES + 8192 + 2 * MAX_COMPLETION }, VERSIONS.model);
 export const RESERVE_KRW = CALL_RESERVE_KRW * (1 + MAX_REPAIR_CALLS);
 export const strategyTool = {
     type: "function" as const,
