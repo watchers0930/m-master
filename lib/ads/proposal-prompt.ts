@@ -4,14 +4,16 @@
 //   + untrustedKeywordData(씨앗·키워드 통계, 데이터로만 취급). seedSource="manual"이면 모든 그룹이 수동 씨앗 주제여야 한다(지시는 system에만).
 //   JSON.stringify가 따옴표·줄바꿈을 이스케이프하므로 데이터가 새 필드나 새 메시지를 만들 수 없다.
 // - 교정(1회): 원래 대화 + 직전 답 + 서버 거절 사유(고정 문구 + 줄바꿈 + JSON 배열). 진짜 방어는 서버 검사(proposal-check.ts)다.
-import { CLAUDE_MODEL, calcChatKrw, type ChatUsage } from "@/lib/claude/chat";
+import { calcChatKrw, type ChatUsage } from "@/lib/claude/chat";
+import { AI_TASKS } from "@/lib/openai/models";
 import type { AdProposalKind, ProposalSourceKeyword } from "@/types/ads";
 import { MAX_CREATIVES, MAX_GROUPS, MAX_KEYWORDS_PER_GROUP } from "@/schemas/ads-proposal";
 import { MIN_BID_KRW, proposalBidCeiling, type Caps } from "./invariants";
 import type { Problem } from "./proposal-check";
 
 export const PROPOSAL_PROMPT_VERSION = "ads-proposal-v2"; // v2: 입찰 천장(하루 상한/10)·수동 씨앗 주제 고정
-export const PROPOSAL_MODEL = CLAUDE_MODEL; // 기존 OpenAI 경로(lib/claude/chat.ts)와 같은 모델
+export const PROPOSAL_TASK = "analysis" as const; // 입찰·문구 판단이 품질을 좌우 — 모델은 lib/openai/models.ts 표
+export const PROPOSAL_MODEL = AI_TASKS[PROPOSAL_TASK].model;
 export const MAX_OUTPUT_TOKENS = 4096;
 /** 첫 답이 JSON·형태·입찰·린트 중 하나라도 위반하면 교정 호출은 최대 1회(설계서 line 164 '1회 교정 후 남은 위반 표시'). */
 export const MAX_REPAIR_CALLS = 1;

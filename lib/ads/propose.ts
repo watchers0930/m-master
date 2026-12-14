@@ -9,6 +9,7 @@
 // LLM 장애(throw)는 503 ads_llm_unavailable(응답이 없어 사용량을 모르므로 원장에 쓰지 않는다). SDK 재시도는 끈다(중복 과금 방지).
 import type OpenAI from "openai";
 import { toChatUsage } from "@/lib/claude/chat";
+import { chatParams } from "@/lib/openai/models";
 import { trackCost } from "@/lib/cost/tracker";
 import { proposalLlmOutputSchema } from "@/schemas/ads-proposal";
 import type { AdProposalKind, ProposalLintIssue, ProposalPayload, ProposalSourceKeyword } from "@/types/ads";
@@ -16,7 +17,7 @@ import { AdsHttpError } from "./http";
 import type { Caps } from "./invariants";
 import { checkPayload, lintPayload, lintProblems, shapeProblems, type Problem } from "./proposal-check";
 import {
-  buildProposalMessages, calcChatKrw, estimateUsage, MAX_OUTPUT_TOKENS, MAX_PROMPT_KEYWORDS, MAX_REPAIR_CALLS, PROPOSAL_MODEL,
+  buildProposalMessages, calcChatKrw, estimateUsage, MAX_OUTPUT_TOKENS, MAX_PROMPT_KEYWORDS, MAX_REPAIR_CALLS, PROPOSAL_MODEL, PROPOSAL_TASK,
   repairMessages, type ChatMessage, type SeedSource,
 } from "./proposal-prompt";
 
@@ -40,7 +41,7 @@ export type GenerateResult = {
   sourceKeywords: ProposalSourceKeyword[];
 };
 
-const LLM_TIMEOUT_MS = 60_000;
+const LLM_TIMEOUT_MS = 120_000; // 추론 모델(솔)은 4천 토큰 JSON 에 45초 안팎(12-14 실측) — 60초면 끊길 수 있다
 type Candidate = { payload: ProposalPayload; lintIssues: ProposalLintIssue[] } | { payload: null; problems: Problem[] };
 
 function evaluate(text: string, input: GenerateInput, stats: readonly ProposalSourceKeyword[]): Candidate {
@@ -66,7 +67,7 @@ export async function askJson(llm: LlmClient, ownerId: string, body: ChatMessage
   let response: OpenAI.Chat.Completions.ChatCompletion;
   try {
     response = await llm.chat.completions.create(
-      { model: PROPOSAL_MODEL, messages: body, response_format: { type: "json_object" }, temperature: 0.2, max_tokens: maxTokens },
+      { ...chatParams(PROPOSAL_TASK, { maxOutput: maxTokens, temperature: 0.2 }), messages: body, response_format: { type: "json_object" } },
       { timeout: LLM_TIMEOUT_MS, maxRetries: 0 },
     );
   } catch (error) {
@@ -74,7 +75,7 @@ export async function askJson(llm: LlmClient, ownerId: string, body: ChatMessage
     throw new AdsHttpError("ads_llm_unavailable", "AI 제안 생성을 호출하지 못했습니다. 잠시 후 다시 시도하세요.", 503);
   }
   const usage = response.usage ? toChatUsage(response.usage) : estimateUsage(body);
-  const krw = calcChatKrw(usage);
+  const krw = calcChatKrw(usage, PROPOSAL_MODEL);
   await trackCost({ ownerId, kind: "ads", tokensIn: usage.prompt_tokens, tokensOut: usage.completion_tokens, krw }, { strict: true });
   const content = response.choices?.[0]?.message?.content;
   return { text: typeof content === "string" ? content : "", krw };

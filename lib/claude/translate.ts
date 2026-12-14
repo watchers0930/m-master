@@ -1,15 +1,11 @@
 // lib/claude/translate.ts — 한국어 이미지 설명 → 영어 Unsplash 검색 쿼리 일괄 변환
-// GPT-4o-mini 사용 — 글당 ~2원
+// 도구 호출(tool) 종류 — 모델은 lib/openai/models.ts 표. 글당 ~1원
 import { getClient, toChatUsage, type ChatUsage } from './chat';
+import { AI_TASKS, chatParams, modelKrw } from '@/lib/openai/models';
 
-const MINI_MODEL = 'gpt-4o-mini';
-
-// GPT-4o-mini 단가 (per 1M tokens, 환율 1400)
-// input $0.15 / output $0.60
+// 이름은 호출부 호환을 위해 유지(예전 Haiku → 4o-mini). 실제로 부른 모델의 단가로 계산한다.
 export function calcHaikuKrw(usage: ChatUsage): number {
-  const inputUsd = (usage.prompt_tokens / 1_000_000) * 0.15;
-  const outputUsd = (usage.completion_tokens / 1_000_000) * 0.60;
-  return Math.ceil((inputUsd + outputUsd) * 1400);
+  return modelKrw(AI_TASKS.tool.model, usage.prompt_tokens, usage.completion_tokens);
 }
 
 export interface TranslateResult {
@@ -52,8 +48,7 @@ submit_translations 함수를 반드시 호출하여 결과를 제출하세요.`
   ].join('\n');
 
   const response = await client.chat.completions.create({
-    model: MINI_MODEL,
-    max_tokens: 1024,
+    ...chatParams('tool', { maxOutput: 1024 }),
     messages: [
       { role: 'system', content: systemPrompt },
       { role: 'user', content: userPrompt },

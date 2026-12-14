@@ -4,6 +4,7 @@ import type { Citation, Subject, Sentiment } from "@/types/visibility";
 import { normalizeText, normalizeHost, citationHost } from "./normalize";
 import { aliasInQuestion } from "./text";
 import { trackCost } from "@/lib/cost/tracker";
+import { AI_TASKS, chatParams, modelKrw } from "@/lib/openai/models";
 /** 질문에 든 별칭이 있어 언급 판정을 정책상 제외한 스냅샷 사유(판정 실패와 구분). */
 export const BRANDED_QUERY = "branded_query";
 export interface DetectedMention {
@@ -52,9 +53,9 @@ const commonWords = new Set([
   "사과",
   "토스",
 ]);
-/** Mini model pricing in USD / 1M tokens; independent of the existing GPT-4o calculator. */
+/** 판정은 mechanical 종류 — 모델·단가는 lib/openai/models.ts 표(gpt-4o-mini 2027-01-14 종료). */
 export function calcJudgeKrw(input: number, output: number) {
-  return ((input * 0.15 + output * 0.6) / 1000000) * 1400;
+  return modelKrw(AI_TASKS.mechanical.model, input, output);
 }
 async function judge(input: DetectionInput, labels: string[]) {
   await input.beforeJudge?.();
@@ -65,10 +66,8 @@ async function judge(input: DetectionInput, labels: string[]) {
     timeout: 12000,
     maxRetries: 0,
   }).chat.completions.create({
-    model: "gpt-4o-mini",
-    max_tokens: 2500,
+    ...chatParams("mechanical", { maxOutput: 2500, temperature: 0 }),
     response_format: { type: "json_object" },
-    temperature: 0,
     messages: [
       {
         role: "system",

@@ -11,11 +11,11 @@ import { retrieveTopK, buildRagContext, hasIndexedDocs } from '@/lib/rag/retriev
 import {
   buildSystemPrompt,
   calcChatKrw,
-  CLAUDE_MODEL,
   getClient,
   reviewContent,
   toChatUsage,
 } from '@/lib/claude/chat';
+import { AI_TASKS, chatParams } from '@/lib/openai/models';
 import { translateImagePrompts, calcHaikuKrw } from '@/lib/claude/translate';
 import { ensureMinimumMarkers, extractImagePrompts, searchMany } from '@/lib/unsplash/search';
 import { ensureBrandLink } from '@/lib/content/brand-link';
@@ -102,10 +102,9 @@ export async function streamGenerate(ownerId: string, body: unknown): Promise<Re
         const client = getClient();
         let text = '';
 
-        // 8) GPT-4o 스트리밍 생성
+        // 8) 블로그 원고 스트리밍 생성(analysis — lib/openai/models.ts)
         const openaiStream = await client.chat.completions.create({
-          model: CLAUDE_MODEL,
-          max_tokens: 10000,
+          ...chatParams('analysis', { maxOutput: 10000 }),
           messages: [
             { role: 'system', content: systemPrompt },
             { role: 'user', content: userPrompt },
@@ -128,7 +127,7 @@ export async function streamGenerate(ownerId: string, body: unknown): Promise<Re
         }
 
         const usage = toChatUsage(streamUsage);
-        const chatKrw = calcChatKrw(usage);
+        const chatKrw = calcChatKrw(usage, AI_TASKS.analysis.model);
 
         // 본문 마커 폴백을 먼저 적용 (이후 작업들이 갱신된 text를 참조)
         text = ensureMinimumMarkers(text, req.channel === 'blog' ? 6 : 5);

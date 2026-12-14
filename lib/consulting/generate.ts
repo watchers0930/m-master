@@ -6,6 +6,7 @@ import { randomUUID } from "node:crypto";
 import type { z } from "zod";
 import type { consultingCreateSchema } from "@/schemas/consulting";
 import { getClient, calcChatKrw } from "@/lib/claude/chat";
+import { chatParams } from "@/lib/openai/models";
 import { VisibilityError } from "@/lib/visibility/http";
 import { collectInput } from "./input";
 import { snapshotHash } from "./hash";
@@ -56,8 +57,8 @@ export async function generateReport(ownerId: string, input: z.infer<typeof cons
     const id = claim.row.id;
     await beginAttempt(ownerId, id, attemptId);
     let rejected = false;
-    const ask = (body: typeof messages | ReturnType<typeof repairPrompt>) => client.chat.completions.create({ model: VERSIONS.model, messages: body,
-        max_tokens: MAX_OUTPUT_TOKENS, tools: [strategyTool], parallel_tool_calls: false,
+    const ask = (body: typeof messages | ReturnType<typeof repairPrompt>) => client.chat.completions.create({ ...chatParams("tool", { maxOutput: MAX_OUTPUT_TOKENS }), messages: body,
+        tools: [strategyTool], parallel_tool_calls: false,
         tool_choice: { type: "function", function: { name: "submit_strategy" } },
     }, { maxRetries: 0, timeout: 60000 });
     try {
@@ -83,7 +84,7 @@ export async function generateReport(ownerId: string, input: z.infer<typeof cons
                 verdict = judgeStrategy(second, snapshot, id);
             }
         }
-        const saved = await settleReport(ownerId, id, attemptId, usage, calcChatKrw(usage), verdict.strategy);
+        const saved = await settleReport(ownerId, id, attemptId, usage, calcChatKrw(usage, VERSIONS.model), verdict.strategy);
         if (!verdict.strategy)
             throw new VisibilityError("llm_failed", "생성 결과의 근거를 검증하지 못했습니다.", 502);
         return { data: reportDto(saved), reused: false };

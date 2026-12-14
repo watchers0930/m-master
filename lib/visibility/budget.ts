@@ -5,7 +5,7 @@ import { expireUnrecoverablePending } from "./pending";
 import { settleUncertainReservations } from "./uncertain-settle";
 // Conservative reservation for every in-flight paid engine and its optional judge.
 export const CAPTURE_RESERVE_KRW = 1000;
-/** 무료 엔진(네이버 AI 브리핑 — SerpApi 무료 요금제, 원화 비용 0)은 판정 모델(gpt-4o-mini) 비용만 예약한다. */
+/** 무료 엔진(네이버 AI 브리핑 — SerpApi 무료 요금제, 원화 비용 0)은 판정 모델(mechanical 종류, lib/openai/models.ts) 비용만 예약한다. */
 export const FREE_CAPTURE_RESERVE_KRW = 50;
 const FREE_ENGINES = ["naver_ai_briefing"];
 export function captureReserveKrw(engine: string): number {

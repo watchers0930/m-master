@@ -1,11 +1,10 @@
-// lib/claude/chat.ts — GPT-4o 채팅 완성 래퍼 (서버 전용)
-// Anthropic Sonnet → OpenAI GPT-4o 전환 (2026-05-27)
+// lib/claude/chat.ts — OpenAI 채팅 완성 래퍼 (서버 전용)
+// Anthropic Sonnet → OpenAI GPT-4o 전환 (2026-05-27) → 작업 종류별 모델(lib/openai/models.ts, 2026-12-14)
 import OpenAI from 'openai';
 import { buildFactPolicy } from './fact-policy';
 import type { Channel } from '@/types/db';
 import { getChannelPrompt, getReviewCriteria } from './channel-prompts';
-
-export const CLAUDE_MODEL = 'gpt-4o'; // 변수명은 호환성을 위해 유지
+import { chatParams, modelKrw } from '@/lib/openai/models';
 
 let _client: OpenAI | null = null;
 
@@ -55,12 +54,9 @@ export function toChatUsage(
   };
 }
 
-// GPT-4o 단가 (per 1M tokens, 환율 1400 가정)
-// input $2.50 / output $10.00
-export function calcChatKrw(usage: ChatUsage): number {
-  const inputUsd = (usage.prompt_tokens / 1_000_000) * 2.5;
-  const outputUsd = (usage.completion_tokens / 1_000_000) * 10;
-  return Math.ceil((inputUsd + outputUsd) * 1400);
+// 실제로 호출한 모델의 단가로 계산한다(모델을 빠뜨리면 타입 오류 — 단가가 다른 모델을 한 단가로 기록하지 않게).
+export function calcChatKrw(usage: ChatUsage, model: string): number {
+  return modelKrw(model, usage.prompt_tokens, usage.completion_tokens);
 }
 
 // ----------------------------------------------------------------
@@ -102,8 +98,7 @@ export async function reviewContent(
 submit_scores 함수를 반드시 호출하여 점수를 제출하세요.`;
 
   const response = await client.chat.completions.create({
-    model: CLAUDE_MODEL,
-    max_tokens: 1024,
+    ...chatParams('tool', { maxOutput: 1024 }),
     messages: [
       { role: 'system', content: systemPrompt },
       { role: 'user', content: `채널: ${channel}\n\n텍스트:\n${text}` },

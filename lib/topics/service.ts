@@ -10,7 +10,7 @@ import { claimPipelineRun, finishPipelineRun } from '@/lib/pipeline/run-claim';
 import { calcChatKrw } from '@/lib/claude/chat';
 import { isUnbilledFailure } from '@/lib/consulting/rejection';
 import { buildCandidates, type Candidate, type BusinessContext } from './candidates';
-import { recommendTopFive } from './recommend';
+import { recommendTopFive, RECOMMEND_MODEL } from './recommend';
 import { visibilityGapCandidates } from './visibility-gap';
 import { seoKeywordCandidates } from './seo-candidates';
 import { strategyCandidates, type StrategySelection } from './strategy-candidates';
@@ -75,12 +75,12 @@ export async function refreshTopics(input: TopicRefreshInput): Promise<TopicRefr
     const recommended = await recommendTopFive({ monthYmd,candidates,channel:'blog',businessContext,
       onDispatch: () => { billingUncertain = true; },
       onUsage: async usage => {
-        await prisma.costLedger.create({ data: { ownerId, kind:'chat', krw:calcChatKrw(usage),
+        await prisma.costLedger.create({ data: { ownerId, kind:'chat', krw:calcChatKrw(usage, RECOMMEND_MODEL),
           tokensIn:usage.prompt_tokens, tokensOut:usage.completion_tokens } });
         billingUncertain = false;
       },
     });
-    const costKrw=calcChatKrw(recommended.usage), ga4Status=toGa4Block(ga4).state;
+    const costKrw=calcChatKrw(recommended.usage, RECOMMEND_MODEL), ga4Status=toGa4Block(ga4).state;
     const rows = recommended.items.slice(0,7).map(item => {
       const c=candidates[(item.candidateIndex ?? 0)-1];
       if (!c) throw new Error('invalid_candidate_index');

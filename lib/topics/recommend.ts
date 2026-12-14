@@ -2,7 +2,11 @@
 // 후보 15~20개 -> score(0~100) + tags(s/e/t) + reason 부여
 
 import { z } from 'zod';
-import { CLAUDE_MODEL, getClient, toChatUsage, type ChatUsage } from '@/lib/claude/chat';
+import { getClient, toChatUsage, type ChatUsage } from '@/lib/claude/chat';
+import { AI_TASKS, chatParams } from '@/lib/openai/models';
+
+/** 주제 추천은 도구 호출 — 비용 계산(lib/topics/service.ts)도 이 모델 단가를 쓴다. */
+export const RECOMMEND_MODEL = AI_TASKS.tool.model;
 import type { VisibilityGapEvidence } from './visibility-gap';
 import type { Candidate, BusinessContext } from './candidates';
 import { ensureEvidenceMix } from './mix';
@@ -239,8 +243,7 @@ export async function recommendTopFive(input: RecommendInput): Promise<Recommend
 
   input.onDispatch?.();
   const response = await client.chat.completions.create({
-    model: CLAUDE_MODEL,
-    max_tokens: 2048,
+    ...chatParams('tool', { maxOutput: 2048 }),
     messages: [
       { role: 'system', content: systemPrompt },
       { role: 'user', content: userPrompt },

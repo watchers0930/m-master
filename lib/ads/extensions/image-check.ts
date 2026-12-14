@@ -1,5 +1,6 @@
 import type OpenAI from 'openai';
-import { CLAUDE_MODEL, getClient, toChatUsage, calcChatKrw } from '@/lib/claude/chat';
+import { getClient, toChatUsage, calcChatKrw } from '@/lib/claude/chat';
+import { AI_TASKS, chatParams } from '@/lib/openai/models';
 import type { TrackCostOptions } from '@/lib/cost/tracker';
 import { adImageCheckSchema } from '@/schemas/ads-image-draft';
 import type { AdImageCheck } from '@/types/ads';
@@ -14,7 +15,7 @@ export async function checkIconImage(
   let response;
   try {
     response = await (llm ?? getClient()).chat.completions.create({
-      model: CLAUDE_MODEL, response_format: { type: 'json_object' }, temperature: 0, max_tokens: 300,
+      ...chatParams('mechanical', { maxOutput: 300, temperature: 0 }), response_format: { type: 'json_object' },
       messages: [{ role: 'system', content: SYSTEM }, { role: 'user', content: [
         { type: 'text', text: USER }, { type: 'image_url', image_url: { url: `data:image/png;base64,${b64}`, detail: 'high' } },
       ] }],
@@ -27,7 +28,7 @@ export async function checkIconImage(
   const usage = response.usage ? toChatUsage(response.usage) : toChatUsage({
     prompt_tokens: Buffer.byteLength(SYSTEM + USER, 'utf8') + 1000, completion_tokens: 300,
   });
-  const costKrw = calcChatKrw(usage);
+  const costKrw = calcChatKrw(usage, AI_TASKS.mechanical.model);
   await record({ ownerId, kind: 'ads', tokensIn: usage.prompt_tokens, tokensOut: usage.completion_tokens, krw: costKrw });
   try {
     const result = adImageCheckSchema.safeParse(JSON.parse(response.choices[0]?.message?.content ?? ''));

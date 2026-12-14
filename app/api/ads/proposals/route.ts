@@ -7,7 +7,7 @@ import { createProposal, listProposals } from "@/lib/ads/proposals";
 import { jsonOk, parseBody, queryParams, readJsonBody } from "@/lib/visibility/http";
 import { adsProposalCreateSchema, adsProposalListSchema } from "@/schemas/ads-proposal";
 
-export const maxDuration = 180; // 키워드 리서치(최대 5회 GET) + LLM 2회(각 60초 제한)
+export const maxDuration = 300; // 키워드 리서치(최대 5회 GET) + LLM 2회(각 120초 제한, lib/ads/propose.ts)
 
 export async function GET(request: Request) {
   return adsRoute(request, async (ownerId) => jsonOk(await listProposals(ownerId, parseBody(adsProposalListSchema, queryParams(request)))));

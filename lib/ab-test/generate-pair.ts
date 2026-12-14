@@ -8,12 +8,12 @@ import { ensureBrandLink } from '@/lib/content/brand-link';
 import {
   buildSystemPrompt,
   calcChatKrw,
-  CLAUDE_MODEL,
   getClient,
   reviewContent,
   toChatUsage,
   type ChatUsage,
 } from '@/lib/claude/chat';
+import { AI_TASKS, chatParams } from '@/lib/openai/models';
 import { calcHaikuKrw, translateImagePrompts } from '@/lib/claude/translate';
 import { extractImagePrompts, searchMany } from '@/lib/unsplash/search';
 import { calcEmbeddingKrw } from '@/lib/openai/embedding';
@@ -101,11 +101,10 @@ async function generateOneVariant(
   const userPrompt = buildUserPrompt({ topic: opts.topic, channel: opts.channel, keywords: opts.keywords, ragContext })
     + `\nA/B 테스트 변형 ${variantKey.toUpperCase()}의 지시를 준수하세요.`;
 
-  // 1) GPT-4o 비스트리밍 호출
+  // 1) 원고 비스트리밍 호출(analysis — lib/openai/models.ts)
   const client = getClient();
   const completion = await client.chat.completions.create({
-    model: CLAUDE_MODEL,
-    max_tokens: 5000,
+    ...chatParams('analysis', { maxOutput: 5000 }),
     messages: [
       { role: 'system', content: systemPrompt },
       { role: 'user', content: userPrompt },
@@ -118,7 +117,7 @@ async function generateOneVariant(
   const text = ensureBrandLink(raw, settings.brand_guide, opts.channel);
 
   const usage: ChatUsage = toChatUsage(completion.usage);
-  const chatKrw = calcChatKrw(usage);
+  const chatKrw = calcChatKrw(usage, AI_TASKS.analysis.model);
 
   // 2~3) 검수 + 본문 이미지 병렬 실행
   const [reviewSettled, bodyImgsSettled] = await Promise.allSettled([

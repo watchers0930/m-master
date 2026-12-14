@@ -2,7 +2,8 @@ import { buildFactPolicy } from './fact-policy';
 import { blogBodyForCafe } from '@/lib/content/cafe-body';
 // lib/claude/convert.ts — 블로그 본문을 인스타/페이스북 형식으로 변환
 // OpenAI GPT-4o 사용
-import { CLAUDE_MODEL, calcChatKrw, getClient, toChatUsage, type ChatUsage } from './chat';
+import { calcChatKrw, getClient, toChatUsage, type ChatUsage } from './chat';
+import { AI_TASKS, chatParams } from '@/lib/openai/models';
 
 export type ConvertChannel = 'instagram' | 'facebook' | 'naver_cafe';
 
@@ -132,8 +133,7 @@ export async function convertBlogToChannel(
   const maxTokens = channel === 'naver_cafe' ? 400 : 2500;
 
   const response = await client.chat.completions.create({
-    model: CLAUDE_MODEL,
-    max_tokens: maxTokens,
+    ...chatParams('mechanical', { maxOutput: maxTokens }),
     messages: [
       { role: 'system', content: systemPrompt },
       { role: 'user', content: userPrompt },
@@ -144,7 +144,7 @@ export async function convertBlogToChannel(
   if (!rawText) throw new Error(`${channel} 변환 텍스트 빈 응답`);
 
   const usage = toChatUsage(response.usage);
-  const krw = calcChatKrw(usage);
+  const krw = calcChatKrw(usage, AI_TASKS.mechanical.model);
 
   // naver_cafe: AI 출력은 [제목]/[태그]만 쓰고, 본문은 승인된 블로그 본문 그대로(모델이 본문을 써 와도 버린다)
   if (channel === 'naver_cafe') {
