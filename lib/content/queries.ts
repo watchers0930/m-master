@@ -22,7 +22,7 @@ export async function getContentRecord(ownerId: string, id: string) {
   const row = await prisma.content.findFirst({ where: { id, ownerId } });
   if (!row) notFound();
   const [parent, claims] = await Promise.all([
-    row.parentContentId ? prisma.content.findFirst({ where: { id: row.parentContentId, ownerId }, select: { ownerId: true, reviewStatus: true } }) : null,
+    row.parentContentId ? prisma.content.findFirst({ where: { id: row.parentContentId, ownerId }, select: { ownerId: true, reviewStatus: true, channel: true, status: true } }) : null,
     prisma.publishClaim.findMany({ where: { ownerId, targetType: 'content', targetId: id,
       status: { in: ['claimed', 'sent', 'unknown'] } }, select: { status: true } }),
   ]);

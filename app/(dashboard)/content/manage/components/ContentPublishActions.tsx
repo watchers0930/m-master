@@ -14,6 +14,7 @@ const BLOCK_TEXT: Record<PublishBlockReason, string> = {
   not_approved: '승인 후 발행할 수 있습니다',
   rejected: '반려된 콘텐츠입니다',
   parent_not_approved: '원본 콘텐츠 승인이 필요합니다',
+  parent_not_published: '원본 블로그 글을 먼저 게시하고 게시 완료를 기록하세요',
   already_published: '이미 발행되었습니다',
   claim_held: '발행이 진행 중입니다',
   version_mismatch: '내용이 바뀌었습니다. 새로고침 후 다시 시도하세요',

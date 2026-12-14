@@ -30,7 +30,7 @@ export type StrategyContextDTO = NonNullable<Content['strategy_context']>;
 /** isPublishable 차단 사유 (설계 §5.7) */
 export type PublishBlockReason =
   | 'owner_mismatch' | 'channel_mismatch' | 'not_approved' | 'rejected'
-  | 'parent_not_approved' | 'already_published' | 'claim_held' | 'version_mismatch'
+  | 'parent_not_approved' | 'parent_not_published' | 'already_published' | 'claim_held' | 'version_mismatch'
   | 'not_due' | 'job_not_pending';
 
 /** 서버 isPublishable 결과 — 표시용. 실제 차단은 발행 API (설계 §4.1) */

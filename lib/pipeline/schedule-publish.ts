@@ -49,9 +49,14 @@ export async function publishScheduledContent(deadline=Date.now()+240000) {
       const last = slots[slots.length-1];
       cursor = { scheduledAt:last.scheduledAt,id:last.id };
     }
-    const children=await prisma.content.findMany({ where:{ ownerId:owner.ownerId,origin:'auto',reviewStatus:'approved',status:'draft',
-      parentContentId:{ not:null },channel:{ in:['naver_cafe','facebook','instagram'] } },
-      select:{ id:true,channel:true },orderBy:[{ reviewedAt:'asc' },{ createdAt:'asc' }],take:20 });
+    // 원본 블로그가 아직 게시 전인 카페 글은 게시 판정(parent_not_published)에서 막히므로 처음부터 고르지 않는다 —
+    // 막힌 글이 앞 20자리를 차지해 뒤 글이 영영 안 나가고 15분마다 차단 감사 기록이 쌓이는 것을 막는다(12-14 독립 검토 MED).
+    const children=await prisma.$queryRaw<{ id:string; channel:string }[]>`SELECT c.id,c.channel FROM contents c
+      WHERE c.owner_id=${owner.ownerId} AND c.origin='auto' AND c.review_status='approved' AND c.status='draft'
+        AND c.parent_content_id IS NOT NULL AND c.channel IN ('naver_cafe','facebook','instagram')
+        AND NOT (c.channel='naver_cafe' AND EXISTS (SELECT 1 FROM contents p WHERE p.id=c.parent_content_id
+          AND p.channel='blog' AND p.status<>'published'))
+      ORDER BY c.reviewed_at ASC NULLS LAST,c.created_at ASC,c.id ASC LIMIT 20`;
     const channels=new Set<string>();
     for (const child of children) {
       if (Date.now()+30000>=deadline) { result.deadline_hit=true;break; }

@@ -10,9 +10,7 @@ import type { PublishChannel } from '@/types/content-review';
 // ── 공유 타입 ─────────────────────────────────────────────────────
 export interface ImageState {
   deletedImgIdx: Set<number>;
-  thumbnailDeleted: boolean;
   onDeleteImg: (i: number) => void;
-  onDeleteThumbnail: () => void;
   regeneratingIdx?: Set<number>;
   onRegenImg?: (imgIdx: number, description: string) => void;
   convertingChannel?: 'instagram' | 'facebook';

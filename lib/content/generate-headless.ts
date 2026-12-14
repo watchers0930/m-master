@@ -21,7 +21,6 @@ import { translateImagePrompts, calcHaikuKrw } from '@/lib/claude/translate';
 import { ensureMinimumMarkers, extractImagePrompts, searchMany } from '@/lib/unsplash/search';
 import { ensureBrandLink } from '@/lib/content/brand-link';
 import { calcEmbeddingKrw } from '@/lib/openai/embedding';
-import { generateThumbnail, calcImageKrw } from '@/lib/openai/image';
 import { buildExternalContext } from '@/lib/external/context-builder';
 
 // ---------------------------------------------------------------------------
@@ -126,10 +125,9 @@ export async function generateContentHeadless(
   // 자사 링크 보정 (자리표시·누락 → 설정의 실제 주소)
   text = ensureBrandLink(text, brandGuide, channel);
 
-  // 7) 검수 + 썸네일 + 본문 이미지 → 병렬
-  const [reviewSettled, thumbSettled, bodyImgsSettled] = await Promise.allSettled([
+  // 7) 검수 + 본문 이미지 → 병렬
+  const [reviewSettled, bodyImgsSettled] = await Promise.allSettled([
     reviewContent(text, channel),
-    generateThumbnail(topic).then((img) => ({ url: img.url, krw: calcImageKrw() })),
     (async () => {
       const koreanPrompts = extractImagePrompts(text);
       if (koreanPrompts.length === 0) return { urls: [] as string[], krw: 0 };
@@ -147,13 +145,9 @@ export async function generateContentHeadless(
     scores = { seo: r.seo, readability: r.readability, brand: r.brand, legal: r.legal, avg: r.avg };
   }
 
-  // 썸네일
-  let imageUrl: string | null = null;
-  let imageKrw = 0;
-  if (thumbSettled.status === 'fulfilled') {
-    imageUrl = thumbSettled.value.url;
-    imageKrw = thumbSettled.value.krw;
-  }
+  // AI 썸네일은 만들지 않는다(12-14): gpt-image 는 주소를 주지 않고 옛 DALL-E 주소는 60분 뒤 만료됐다. 게시 경로(블로그 HTML·카페)는
+  // 본문 사진을 쓰므로 대표 이미지는 첫 본문 사진으로 대신한다(payload.ts 폴백).
+  const imageUrl: string | null = null;
 
   // 본문 이미지
   let bodyImageUrls: string[] = [];
@@ -164,10 +158,9 @@ export async function generateContentHeadless(
   }
 
   // 8) 비용 집계 — 이미지·번역 비용도 persist 전에 기록
-  const totalKrw = chatKrw + embedKrw + imageKrw + translateKrw;
+  const totalKrw = chatKrw + embedKrw + translateKrw;
   recordedCosts.push(...await recordGenerationCosts(ownerId, [
     ...(translateKrw>0 ? [{ kind:'chat' as const,tokensIn:0,tokensOut:0,krw:translateKrw }]:[]),
-    ...(imageKrw>0 ? [{ kind:'image' as const,tokensIn:0,tokensOut:0,krw:imageKrw }]:[]),
   ]));
 
   // 9) DB insert

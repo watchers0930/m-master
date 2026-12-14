@@ -1,4 +1,5 @@
 import { buildFactPolicy } from './fact-policy';
+import { blogBodyForCafe } from '@/lib/content/cafe-body';
 // lib/claude/convert.ts — 블로그 본문을 인스타/페이스북 형식으로 변환
 // OpenAI GPT-4o 사용
 import { CLAUDE_MODEL, calcChatKrw, getClient, toChatUsage, type ChatUsage } from './chat';
@@ -50,41 +51,23 @@ const CHANNEL_PROMPTS: Record<ConvertChannel, string> = {
 
 설명 텍스트·JSON·코드블록 표시 없이 본문 + 해시태그만 출력하세요.`,
 
-  naver_cafe: `당신은 VESTRA(AI 기반 부동산 권리분석·시세분석 서비스) 네이버 카페 게시글 전문 작가입니다.
-주어진 블로그 글을 네이버 카페 게시글로 변환하세요.
+  // 카페 본문은 승인된 블로그 본문 그대로 싣는다(lib/content/cafe-body.ts) — AI 는 제목·태그만 만든다.
+  naver_cafe: `당신은 VESTRA(AI 기반 부동산 권리분석·시세분석 서비스) 네이버 카페 게시글 편집자입니다.
+주어진 블로그 글을 네이버 카페에 그대로 올립니다. 본문은 바꾸지 않으니 쓰지 말고, 카페 글 제목과 태그만 만드세요.
 
-## 핵심 원칙
-- 원본 블로그의 구조, 분량, 전문성을 그대로 유지
-- "글 → [이미지] → 글 → [이미지]" 교차 단락 구조 유지
-- 소제목, 목차, 단계별 설명 등 블로그 구조를 그대로 보존
-- 원본 분량의 90% 이상 유지 (축약 금지)
+## 제목
+- 핵심 키워드를 앞에 배치, 30~45자, 검색 의도에 맞는 구조 (예: "근저당 확인 방법 | 전세 계약 전 체크 리스트")
+- 본문에 없는 수치·조건·법률 내용을 제목에 새로 넣지 마세요.
 
-## 네이버 검색 최적화 (필수)
-- 제목: 핵심 키워드를 앞에 배치, 30~45자, 검색 의도에 맞는 구조 (예: "근저당 확인 방법 | 2026 하반기 부동산 시세 전망")
-- 첫 문단(2~3문장): 핵심 키워드 2~3개를 자연스럽게 포함 — 네이버 검색 결과 스니펫으로 노출됨
-- 소제목(##): 사람들이 실제 네이버에서 검색할 만한 질문·키워드 형태로 작성 (예: "전세보증보험 가입 조건은?", "근저당 설정이란 무엇인가")
-- 본문: 최소 2000자 이상 유지 — 긴 글이 네이버 검색에서 유리
-- 문단마다 핵심 키워드 자연스럽게 반복 (키워드 스터핑 금지, 읽기 자연스러워야 함)
-- 태그: 사람들이 실제로 네이버에 입력하는 검색어 스타일 (단어가 아닌 구문, 예: "전세보증보험 가입방법", "근저당이란")
+## 태그
+- 사람들이 실제로 네이버에 입력하는 검색어 스타일 (단어가 아닌 구문, 예: "전세보증보험 가입방법", "근저당이란")
+- 해시태그 기호(#) 없이 10개
 
-## 형식 규칙
-- 마크다운 형식 사용: ## 소제목, **강조**, - 목록 항목
-- [이미지: 설명] 플레이스홀더를 원본 위치 그대로 유지
-- 톤: 전문적이면서 읽기 쉬운 ("~입니다", "~합니다")
-- VESTRA 언급은 원본 그대로 유지
-- 어려운 부동산·법률 용어는 풀어서 설명
+## 출력 형식 (반드시 준수 — 정확히 두 줄)
+[제목] 카페 글 제목
+[태그] 실제검색어1, 실제검색어2, ... (10개)
 
-## 네이버 카페 적응 (최소한의 변경만)
-- 해시태그(#키워드) 사용 금지
-- 외부 링크 삽입 금지
-- 광고성 CTA는 자연스러운 마무리로 완화
-
-## 출력 형식 (반드시 준수)
-첫 줄: [제목] 검색 최적화된 카페 글 제목 (30~45자)
-그 다음: 마크다운 형식의 본문 전체
-마지막 줄: [태그] 실제검색어1, 실제검색어2, ... (10개, 네이버 검색어 스타일 롱테일 키워드)
-
-설명·JSON·코드블록 없이 위 형식만 출력하세요.`,
+설명·본문·JSON·코드블록 없이 위 두 줄만 출력하세요.`,
 };
 
 export interface ConvertResult {
@@ -141,10 +124,12 @@ export async function convertBlogToChannel(
     '[원본 블로그 본문]',
     blogText,
     '',
-    `위 블로그 글을 ${channel === 'instagram' ? '인스타그램 카드뉴스(3~5장)' : channel === 'facebook' ? '페이스북 피드 게시물' : '네이버 카페 게시글'} 형식으로 변환해주세요.`,
+    channel === 'naver_cafe'
+      ? '위 블로그 글을 네이버 카페에 올릴 제목과 태그를 만들어주세요.'
+      : `위 블로그 글을 ${channel === 'instagram' ? '인스타그램 카드뉴스(3~5장)' : '페이스북 피드 게시물'} 형식으로 변환해주세요.`,
   ].join('\n');
 
-  const maxTokens = channel === 'naver_cafe' ? 4096 : 2500;
+  const maxTokens = channel === 'naver_cafe' ? 400 : 2500;
 
   const response = await client.chat.completions.create({
     model: CLAUDE_MODEL,
@@ -161,10 +146,10 @@ export async function convertBlogToChannel(
   const usage = toChatUsage(response.usage);
   const krw = calcChatKrw(usage);
 
-  // naver_cafe: [제목]/[태그] 파싱
+  // naver_cafe: AI 출력은 [제목]/[태그]만 쓰고, 본문은 승인된 블로그 본문 그대로(모델이 본문을 써 와도 버린다)
   if (channel === 'naver_cafe') {
     const parsed = parseCafeOutput(rawText);
-    return { text: parsed.body || rawText, seoTitle: parsed.seoTitle, seoTags: parsed.seoTags, usage, krw };
+    return { text: blogBodyForCafe(blogText), seoTitle: parsed.seoTitle, seoTags: parsed.seoTags, usage, krw };
   }
 
   return { text: rawText, usage, krw };

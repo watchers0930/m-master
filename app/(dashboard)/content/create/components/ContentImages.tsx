@@ -1,6 +1,5 @@
 'use client';
 
-import { useState } from 'react';
 import type { ContentGenerateResponse } from '@/types/api';
 import type { ImageState } from './PublishButtons';
 import { parseMarkdown } from './markdown-parser';
@@ -59,53 +58,13 @@ interface ContentImagesProps {
 }
 
 export function ContentImages({ result, imageState }: ContentImagesProps) {
-  const [thumbErr, setThumbErr] = useState(false);
   const blocks = parseMarkdown(result.text);
   const imgBlocks = blocks.filter((b): b is { type: 'img-placeholder'; text: string } => b.type === 'img-placeholder');
-  const titleBlock = blocks.find((b): b is { type: 'h1'; text: string } => b.type === 'h1');
-  const title = titleBlock?.text ?? '';
 
   const visibleCount = imgBlocks.length - imageState.deletedImgIdx.size;
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-
-      {/* 썸네일 */}
-      {!imageState.thumbnailDeleted && (
-        <div style={{ borderRadius: 8, border: '1px solid var(--border)', background: 'var(--surface)', overflow: 'hidden' }}>
-          <div style={{ padding: '8px 12px', borderBottom: '1px solid var(--border)', display: 'flex', alignItems: 'center', gap: 6 }}>
-            <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="var(--c400)" strokeWidth="2" strokeLinecap="round">
-              <rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21,15 16,10 5,21"/>
-            </svg>
-            <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--text)', flex: 1 }}>썸네일</span>
-            {result.image_url && !thumbErr
-              ? <span style={{ fontSize: 12, color: 'var(--sub)', background: 'var(--n100)', borderRadius: 3, padding: '1px 6px' }}>DALL-E 3</span>
-              : <span style={{ fontSize: 12, color: 'var(--amber-600)', background: 'var(--amber-50)', border: '1px solid var(--amber-200)', borderRadius: 3, padding: '1px 6px' }}>이미지 미생성</span>
-            }
-          </div>
-          {result.image_url && !thumbErr ? (
-            <div style={{ position: 'relative', aspectRatio: '16/9', background: 'var(--n50)' }}>
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={result.image_url} alt={title || '생성된 썸네일'} style={{ width: '100%', height: '100%', objectFit: 'cover' }} onError={() => setThumbErr(true)} />
-            </div>
-          ) : (
-            <div style={{ aspectRatio: '16/9', background: 'var(--n50)', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 6, border: '1.5px dashed var(--border)', margin: 0 }}>
-              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="var(--n300)" strokeWidth="1.5" strokeLinecap="round">
-                <rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21,15 16,10 5,21"/>
-              </svg>
-              <span style={{ fontSize: 12, color: 'var(--sub)' }}>대표 썸네일 이미지</span>
-            </div>
-          )}
-          <div style={{ padding: '8px 12px', borderTop: '1px solid var(--border)', background: 'var(--n50)' }}>
-            <ImgActionBtns
-              onUpload={(file) => alert(`썸네일 업로드: ${file.name} — BE 연동 후 구현`)}
-              onRegen={() => alert('썸네일 재생성 — BE 연동 후 구현')}
-              onEdit={() => alert('썸네일 편집 — 추후 구현')}
-              onDelete={imageState.onDeleteThumbnail}
-            />
-          </div>
-        </div>
-      )}
 
       {/* 본문 이미지 — 2열 그리드 */}
       {imgBlocks.length > 0 && (

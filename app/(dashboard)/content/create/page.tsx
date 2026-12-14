@@ -28,7 +28,6 @@ function ContentCreatePageInner() {
   const [isStreaming, setIsStreaming] = useState(false);
   const [deletedImgIdx, setDeletedImgIdx] = useState<Set<number>>(new Set());
   const [regeneratingIdx, setRegeneratingIdx] = useState<Set<number>>(new Set());
-  const [thumbnailDeleted, setThumbnailDeleted] = useState(false);
   const [abMeasureDays, setAbMeasureDays] = useState<AbTestMeasureDays>(14);
   // 발행·변환·A/B 시작은 콘텐츠 관리 화면과 같은 훅을 쓴다(중복 구현 금지)
   const {
@@ -43,7 +42,6 @@ function ContentCreatePageInner() {
     setIsStreaming(false);
     setDeletedImgIdx(new Set());
     setRegeneratingIdx(new Set());
-    setThumbnailDeleted(false);
     clearAbError();
   };
 
@@ -106,9 +104,7 @@ function ContentCreatePageInner() {
 
   const imageState = {
     deletedImgIdx,
-    thumbnailDeleted,
     onDeleteImg: (i: number) => setDeletedImgIdx(prev => new Set([...prev, i])),
-    onDeleteThumbnail: () => setThumbnailDeleted(true),
     regeneratingIdx,
     onRegenImg: handleRegenImg,
     convertingChannel,

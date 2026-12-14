@@ -26,6 +26,7 @@ const REVIEW_BLOCK_CODES = new Set(['not_approved', 'parent_not_approved']);
 export const PUBLISH_ERROR_TEXT: Record<string, string> = {
   not_approved: '승인되지 않은 콘텐츠입니다. 먼저 승인해 주세요.',
   parent_not_approved: '원본 콘텐츠 승인이 필요합니다.',
+  parent_not_published: '원본 블로그 글을 먼저 게시하고 게시 완료를 기록해 주세요.',
   rejected: '반려된 콘텐츠는 발행할 수 없습니다.',
   already_published: '이미 발행된 콘텐츠입니다.',
   publish_in_progress: '이미 발행이 진행 중입니다.',

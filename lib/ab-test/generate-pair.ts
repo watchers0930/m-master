@@ -17,7 +17,6 @@ import {
 import { calcHaikuKrw, translateImagePrompts } from '@/lib/claude/translate';
 import { extractImagePrompts, searchMany } from '@/lib/unsplash/search';
 import { calcEmbeddingKrw } from '@/lib/openai/embedding';
-import { calcImageKrw, generateThumbnail } from '@/lib/openai/image';
 import { buildRagContext, retrieveTopK, hasIndexedDocs } from '@/lib/rag/retriever';
 import { prisma } from '@/lib/prisma';
 import type {
@@ -121,10 +120,9 @@ async function generateOneVariant(
   const usage: ChatUsage = toChatUsage(completion.usage);
   const chatKrw = calcChatKrw(usage);
 
-  // 2~3) 검수 + 썸네일 + 본문 이미지 병렬 실행
-  const [reviewSettled, thumbSettled, bodyImgsSettled] = await Promise.allSettled([
+  // 2~3) 검수 + 본문 이미지 병렬 실행
+  const [reviewSettled, bodyImgsSettled] = await Promise.allSettled([
     reviewContent(text, opts.channel),
-    generateThumbnail(opts.topic).then((img) => ({ url: img.url, krw: calcImageKrw() })),
     (async () => {
       const koreanPrompts = extractImagePrompts(text);
       if (koreanPrompts.length === 0) return { urls: [] as string[], krw: 0 };
@@ -143,12 +141,9 @@ async function generateOneVariant(
     console.warn(`[ab-test/generate-pair] variant ${variantKey} 검수 실패 (무시):`, reviewSettled.reason);
   }
 
-  let imageUrl: string | null = null;
-  let imageKrw = 0;
-  if (thumbSettled.status === 'fulfilled') {
-    imageUrl = thumbSettled.value.url;
-    imageKrw = thumbSettled.value.krw;
-  } /* DALL-E 실패 무시 */
+  // AI 썸네일은 만들지 않는다(12-14): gpt-image 는 주소를 주지 않고 옛 DALL-E 주소는 60분 뒤 만료됐다. 게시 경로(블로그 HTML·카페)는
+  // 본문 사진을 쓰므로 대표 이미지는 첫 본문 사진으로 대신한다(payload.ts 폴백).
+  const imageUrl: string | null = null;
 
   let bodyImageUrls: string[] = [];
   let translateKrw = 0;
@@ -160,11 +155,10 @@ async function generateOneVariant(
   }
 
   // Shared RAG usage is settled once with variant A.
-  const totalKrw = chatKrw + imageKrw + translateKrw;
+  const totalKrw = chatKrw + translateKrw;
 
   // 5) contents insert (prisma — owner_id 명시)
   const costs: GenerationCost[] = [{ kind:'chat',tokensIn:usage.prompt_tokens,tokensOut:usage.completion_tokens,krw:chatKrw }];
-  if (imageKrw > 0) costs.push({ kind:'image',tokensIn:0,tokensOut:0,krw:imageKrw });
   if (translateKrw > 0) costs.push({ kind:'chat',tokensIn:0,tokensOut:0,krw:translateKrw });
   if (variantKey === 'a' && embeddingTokens > 0) costs.push({ kind:'embedding',tokensIn:embeddingTokens,tokensOut:0,krw:calcEmbeddingKrw(embeddingTokens) });
   const contentData = await persistGeneratedContent({ origin: 'manual',

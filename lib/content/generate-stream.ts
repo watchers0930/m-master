@@ -20,7 +20,6 @@ import { translateImagePrompts, calcHaikuKrw } from '@/lib/claude/translate';
 import { ensureMinimumMarkers, extractImagePrompts, searchMany } from '@/lib/unsplash/search';
 import { ensureBrandLink } from '@/lib/content/brand-link';
 import { calcEmbeddingKrw } from '@/lib/openai/embedding';
-import { generateThumbnail, calcImageKrw } from '@/lib/openai/image';
 import { autoPublishToSocial } from '@/lib/publish/auto-publish';
 import { buildExternalContext } from '@/lib/external/context-builder';
 import { checkContentLimit, checkCostLimit } from '@/lib/billing/limits';
@@ -136,13 +135,11 @@ export async function streamGenerate(ownerId: string, body: unknown): Promise<Re
         // 자사 링크 보정 (자리표시·누락 → 설정의 실제 주소)
         text = ensureBrandLink(text, brandGuide, req.channel);
 
-        // 9~10) 검수 + 썸네일 + 본문 이미지 → 병렬 실행 (가장 큰 속도 개선)
+        // 9~10) 검수 + 본문 이미지 → 병렬 실행 (가장 큰 속도 개선)
         const t0 = Date.now();
-        const [reviewSettled, thumbSettled, bodyImgsSettled] = await Promise.allSettled([
+        const [reviewSettled, bodyImgsSettled] = await Promise.allSettled([
           // 검수
           reviewContent(text, req.channel),
-          // 썸네일 (DALL-E)
-          generateThumbnail(req.topic).then((img) => ({ url: img.url, krw: calcImageKrw() })),
           // 본문 이미지 (GPT-4o-mini 번역 → Unsplash 일괄 병렬 검색)
           (async () => {
             const koreanPrompts = extractImagePrompts(text);
@@ -165,13 +162,9 @@ export async function streamGenerate(ownerId: string, body: unknown): Promise<Re
           console.warn('[generate] 검수 실패 (무시):', reviewSettled.reason);
         }
 
-        // 썸네일 결과 추출
-        let imageUrl: string | null = null;
-        let imageKrw = 0;
-        if (thumbSettled.status === 'fulfilled') {
-          imageUrl = thumbSettled.value.url;
-          imageKrw = thumbSettled.value.krw;
-        } /* DALL-E 실패는 무시 */
+        // AI 썸네일은 만들지 않는다(12-14): gpt-image 는 주소를 주지 않고 옛 DALL-E 주소는 60분 뒤 만료됐다. 게시 경로(블로그 HTML·카페)는
+        // 본문 사진을 쓰므로 대표 이미지는 첫 본문 사진으로 대신한다(payload.ts 폴백).
+        const imageUrl: string | null = null;
 
         // 본문 이미지 결과 추출
         let bodyImageUrls: string[] = [];
@@ -185,12 +178,11 @@ export async function streamGenerate(ownerId: string, body: unknown): Promise<Re
 
         // 11) 비용
         const embedKrw = calcEmbeddingKrw(embeddingTokens);
-        const totalKrw = chatKrw + embedKrw + imageKrw + translateKrw;
+        const totalKrw = chatKrw + embedKrw + translateKrw;
 
         // 12) DB insert
         const costs: GenerationCost[] = [{ kind:'chat',tokensIn:usage.prompt_tokens,tokensOut:usage.completion_tokens,krw:chatKrw }];
         if (embeddingTokens > 0) costs.push({ kind:'embedding',tokensIn:embeddingTokens,tokensOut:0,krw:embedKrw });
-        if (imageKrw > 0) costs.push({ kind:'image',tokensIn:0,tokensOut:0,krw:imageKrw });
         if (translateKrw > 0) costs.push({ kind:'chat',tokensIn:0,tokensOut:0,krw:translateKrw });
         if (externalContext) costs.push({ kind:'external',tokensIn:0,tokensOut:0,krw:0 });
         const contentData = await persistGeneratedContent({ origin: 'manual',
