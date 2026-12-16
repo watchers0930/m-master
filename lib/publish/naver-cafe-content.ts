@@ -3,11 +3,7 @@
 // 마크다운 → HTML 변환 (네이버 카페 API는 HTML content 지원)
 // 블로그 수준의 구조(소제목, 강조, 목록, 이미지 플레이스홀더)를 유지한다.
 // ---------------------------------------------------------------------------
-const TABLE_STYLE = 'border-collapse:collapse;margin:12px 0';
-const TD_STYLE = 'border:1px solid #ccc;padding:8px 12px';
-const TH_STYLE = `${TD_STYLE};background:#f5f5f5`;
-
-/** 마크다운을 네이버 카페용 HTML로 변환 (인라인 스타일 최소화 — 스팸 필터 방지, 표 셀만 예외) */
+/** 마크다운을 네이버 카페용 HTML로 변환 (인라인 스타일 없음 — 카페 API 스팸 거절 방지) */
 export function buildNaverCafeContent(text: string, imageUrls?: string[]): string {
   const imgs = (imageUrls ?? []).filter(u => u && u.trim() !== '');
   let imgIdx = 0;
@@ -21,18 +17,19 @@ export function buildNaverCafeContent(text: string, imageUrls?: string[]): strin
     if (inList) { htmlParts.push('</ul>'); inList = false; }
   }
 
-  // 표만 선·칸 여백을 넣는다(12-16 대장 지적: 카페는 맨 <table>을 선 없이 그린다 — 133번 실측 border 0px).
-  // 인라인 스타일은 표 셀에만 쓴다(05-27 모든 요소 인라인 스타일 → 카페 API 403 스팸 판정 이력).
-  // border·cellpadding 속성은 스타일이 지워져도 선이 남게 하는 대비책.
+  // 표에 선을 넣는다(12-16 대장 지적: 카페는 맨 <table>을 선 없이 그린다 — 133번 실측 border 0px).
+  // 인라인 스타일은 쓰지 않는다: 표 셀에만 넣어도 카페 API가 403·코드 999로 거절(12-16 운영 2회·직접 호출 실측,
+  // 05-27 전 요소 스타일 403과 같은 판정). border 속성만으로 선이 그려진다(133번 화면 시험 1px).
+  // 칸 여백(cellpadding)은 카페 CSS가 0으로 덮는다(실측) — 속성은 두되 여백은 기대하지 않는다.
   function flushTable() {
     if (!inTable || tableRows.length === 0) return;
     const [header, ...body] = tableRows;
-    htmlParts.push(`<table border="1" cellpadding="8" cellspacing="0" style="${TABLE_STYLE}">`);
-    htmlParts.push('<thead><tr>' + header.map(c => `<th style="${TH_STYLE}">${inlineMd(c)}</th>`).join('') + '</tr></thead>');
+    htmlParts.push('<table border="1" cellpadding="8" cellspacing="0">');
+    htmlParts.push('<thead><tr>' + header.map(c => `<th>${inlineMd(c)}</th>`).join('') + '</tr></thead>');
     if (body.length > 0) {
       htmlParts.push('<tbody>');
       for (const row of body) {
-        htmlParts.push('<tr>' + row.map(c => `<td style="${TD_STYLE}">${inlineMd(c)}</td>`).join('') + '</tr>');
+        htmlParts.push('<tr>' + row.map(c => `<td>${inlineMd(c)}</td>`).join('') + '</tr>');
       }
       htmlParts.push('</tbody>');
     }
