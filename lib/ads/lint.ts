@@ -54,7 +54,8 @@ function charIssues<F extends CopyField>(text: string, field: F): LintIssue<F>[]
     else if (isZeroWidthChar(ch)) zeroWidth.add(codeLabel(ch));
     else if (isEmoji) emoji = true;
     else if (!ALLOWED_COPY_CHAR.test(ch)) forbidden.add(PRINTABLE.test(ch) ? ch : codeLabel(ch));
-    else if (isExtension(field) && EXTENSION_FORBIDDEN_CHARS.has(ch)) extension.add(ch);
+    // '·'는 확장소재(11-26)·소재 설명(12-16 실측 400/1030 'Only English and Korean, and some special characters') 모두 네이버가 거절한다
+    else if (EXTENSION_FORBIDDEN_CHARS.has(ch)) (isExtension(field) ? extension : forbidden).add(ch);
     prevEmoji = isEmoji;
   }
   const list = (set: Set<string>) => [...set].slice(0, MAX_LISTED).join(", ");

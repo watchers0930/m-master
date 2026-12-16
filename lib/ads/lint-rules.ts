@@ -125,7 +125,7 @@ export const SUPERLATIVE_EXCEPTIONS: readonly SuperlativeException[] = [
 ];
 
 /** 소재 문구 허용 문자(이 밖은 forbidden-char). 한글 음절·영문·숫자·공백·일반 문장부호. 자모 단독·전각·한자는 허용하지 않는다(설계 가정). */
-/** 확장소재 문구에서 추가로 막는 문자(LINT_RULES.extensionChar 근거). */
+/** 허용 목록에 있어도 네이버가 거절하는 문자 — 확장소재는 extension-char(11-26 실측), 소재 제목·설명은 forbidden-char(12-16 실측 400/1030). */
 export const EXTENSION_FORBIDDEN_CHARS: ReadonlySet<string> = new Set(["·"]);
 export const ALLOWED_COPY_CHAR = /^[가-힣A-Za-z0-9 .,!?'"()[\]\-/&%~:;+·#@_“”‘’]$/;
 
