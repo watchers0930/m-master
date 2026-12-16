@@ -4,6 +4,12 @@
 
 import { prisma } from '@/lib/prisma';
 import { extractBodyTags, markdownToBlogHtml } from './naver-blog-html';
+import { brandSiteUrl } from '@/lib/content/brand-link';
+import { siteLinkTagger } from '@/lib/marketing/utm';
+
+/** 블로그에서 사이트로 온 방문을 GA4에서 글 단위로 구분하는 표시(12-16: 블로그 유입이 90일 0건으로만 보이던 측정 공백).
+ *  자사 도메인 링크의 주소(href)에만 붙고 보이는 글자·본문 원문(DB)은 그대로다. */
+export const BLOG_UTM = { source: 'naver_blog', medium: 'content', campaign: 'minteq' } as const;
 
 function toSlug(topic: string): string {
   return topic
@@ -62,7 +68,7 @@ export interface BlogHtmlResult {
 export async function generateBlogHtml(contentId: string): Promise<BlogHtmlResult> {
   const content = await prisma.content.findUnique({
     where: { id: contentId },
-    select: { topic: true, textBody: true, bodyImageUrls: true, keywords: true, channel: true },
+    select: { topic: true, textBody: true, bodyImageUrls: true, keywords: true, channel: true, ownerId: true },
   });
   if (!content || content.channel !== 'blog') {
     throw new Error(`content 조회 실패: id=${contentId}, channel=blog`);
@@ -72,7 +78,9 @@ export async function generateBlogHtml(contentId: string): Promise<BlogHtmlResul
   const title = escHtml(content.topic);
   // 글과 함께 만든 본문 태그 줄 → 키워드 → 제목을 낱말로 쪼갠 조각(운영 12-10 실측: '#집주인 #세금 #체납…'이 앞에 오던 문제) 순
   const tags = tagCandidates([...extractBodyTags(content.textBody ?? ''), ...orderKeywords((content.keywords as string[]) ?? [], content.topic)]).map(escHtml);
-  const bodyHtml = markdownToBlogHtml(content.textBody ?? '', (content.bodyImageUrls as string[]) ?? []);
+  const settings = await prisma.setting.findUnique({ where: { ownerId: content.ownerId }, select: { brandGuide: true } });
+  const site = brandSiteUrl((settings?.brandGuide ?? {}) as Record<string, unknown>);
+  const bodyHtml = markdownToBlogHtml(content.textBody ?? '', (content.bodyImageUrls as string[]) ?? [], siteLinkTagger(site, { ...BLOG_UTM, content: contentId }));
 
   const html = `<!DOCTYPE html>
 <html lang="ko">

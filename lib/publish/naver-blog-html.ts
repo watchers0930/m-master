@@ -20,19 +20,23 @@ const BARE_URL = /https?:\/\/[A-Za-z0-9\-._~:/?#@!$&*+,;=%]+/g;
 const MARK = '';
 const MARK_RE = /(\d+)/g;
 
+/** 링크 주소 변환(기본 = 그대로). 게시용 HTML은 자사 링크에 UTM을 붙인다(blog-html.ts) — 보이는 글자는 원래 주소 그대로. */
+export type HrefTransform = (href: string) => string;
+const SAME: HrefTransform = (href) => href;
+
 /** 인라인 서식. 원문을 먼저 이스케이프한 뒤 표식만 태그로 바꾼다(원문 HTML은 글자로 남음). 링크는 http(s)만 살리고 #앵커·기타는 글만 남긴다. */
-export function inlineFormat(raw: string): string {
+export function inlineFormat(raw: string, href: HrefTransform = SAME): string {
   const links: string[] = [];
   const keep = (html: string) => `${MARK}${links.push(html) - 1}${MARK}`;
   let text = raw
     .split(MARK).join('') // 자리 표시 문자는 원문에서 먼저 지운다(원문에 있으면 링크 자리로 오인)
     .replace(/`([^`]+)`/g, '$1') // 코드 기호는 블로그 본문에 의미가 없어 벗긴다(운영 글 77곳: `**2026년**` 같은 오용)
     .replace(/\s*\[이미지:[^\]]*\]\s*/g, ' ').trim(); // 문단 중간에 낀 이미지 표시(운영 1건)는 사진 자리가 아니므로 지운다
-  text = text.replace(LINK, (_m, label: string, href: string) =>
-    SAFE_URL.test(href) ? keep(`<a href="${esc(href)}">${emphasis(esc(label))}</a>`) : keep(emphasis(esc(label))));
+  text = text.replace(LINK, (_m, label: string, target: string) =>
+    SAFE_URL.test(target) ? keep(`<a href="${esc(href(target))}">${emphasis(esc(label))}</a>`) : keep(emphasis(esc(label))));
   text = text.replace(BARE_URL, (found) => {
     const url = found.replace(/[.,;:!?)]+$/, ''); // 문장 끝 마침표·쉼표는 링크 밖으로
-    return keep(`<a href="${esc(url)}">${esc(url)}</a>`) + found.slice(url.length);
+    return keep(`<a href="${esc(href(url))}">${esc(url)}</a>`) + found.slice(url.length);
   });
   return emphasis(esc(text)).replace(MARK_RE, (_m, i: string) => links[Number(i)]);
 }
@@ -54,7 +58,7 @@ export function extractBodyTags(text: string): string[] {
 
 type ListKind = 'ul' | 'ol';
 
-export function markdownToBlogHtml(text: string, bodyImageUrls: string[] = []): string {
+export function markdownToBlogHtml(text: string, bodyImageUrls: string[] = [], href: HrefTransform = SAME): string {
   const out: string[] = [];
   // 하위 목록은 상위 <li> 안에 넣는다(<li>a<ul>…</ul></li>) — 그래서 li 를 바로 닫지 않고 다음 항목·목록 종료 때 닫는다
   const listStack: { kind: ListKind; indent: number; liOpen: boolean }[] = [];
@@ -71,14 +75,14 @@ export function markdownToBlogHtml(text: string, bodyImageUrls: string[] = []): 
   const flushTable = () => {
     if (!table.length) return;
     const [head, ...rows] = table;
-    out.push('<table>', `<thead><tr>${head.map(c => `<th>${inlineFormat(c)}</th>`).join('')}</tr></thead>`);
-    if (rows.length) out.push('<tbody>', ...rows.map(r => `<tr>${r.map(c => `<td>${inlineFormat(c)}</td>`).join('')}</tr>`), '</tbody>');
+    out.push('<table>', `<thead><tr>${head.map(c => `<th>${inlineFormat(c, href)}</th>`).join('')}</tr></thead>`);
+    if (rows.length) out.push('<tbody>', ...rows.map(r => `<tr>${r.map(c => `<td>${inlineFormat(c, href)}</td>`).join('')}</tr>`), '</tbody>');
     out.push('</table>');
     table = [];
   };
   const flushQuote = () => {
     if (!quote.length) return;
-    out.push(`<blockquote>${quote.map(inlineFormat).join('<br>')}</blockquote>`);
+    out.push(`<blockquote>${quote.map((q) => inlineFormat(q, href)).join('<br>')}</blockquote>`);
     quote = [];
   };
   const block = (html: string) => { closeLists(); out.push(html); };
@@ -118,7 +122,7 @@ export function markdownToBlogHtml(text: string, bodyImageUrls: string[] = []): 
       const level = heading[1].length;
       if (level === 1) { closeLists(); continue; } // 글 제목은 제목 칸에 따로
       const tag = level === 2 ? 'h2' : 'h3';
-      block(`<${tag}>${inlineFormat(heading[2].replace(/\*\*/g, ''))}</${tag}>`);
+      block(`<${tag}>${inlineFormat(heading[2].replace(/\*\*/g, ''), href)}</${tag}>`);
       continue;
     }
 
@@ -142,12 +146,12 @@ export function markdownToBlogHtml(text: string, bodyImageUrls: string[] = []): 
         out.push(`<${kind}${start}>`);
       }
       listStack[listStack.length - 1].liOpen = true;
-      out.push(`<li>${inlineFormat(item[4])}`);
+      out.push(`<li>${inlineFormat(item[4], href)}`);
       continue;
     }
 
     closeLists();
-    out.push(`<p>${inlineFormat(trimmed)}</p>`);
+    out.push(`<p>${inlineFormat(trimmed, href)}</p>`);
   }
   flushTable(); flushQuote(); closeLists();
   return out.join('\n');
