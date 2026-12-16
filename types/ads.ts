@@ -51,7 +51,8 @@ export type AdProposalStatus = "draft" | "pending_review" | "approved" | "reject
 /** 키워드 근거 — 항상 서버가 키워드 도구 통계(KeywordStat)로 채운다(LLM·클라이언트 값은 버림). qc = PC+모바일 월간 조회수, "< 10"이면 null+lt10. */
 export type ProposalEvidence = { qc: number | null; compIdx: "낮음" | "중간" | "높음" | null; lt10: boolean };
 export type ProposalKeyword = { keyword: string; bidAmt: number; reason: string; evidence: ProposalEvidence };
-export type ProposalCreative = { headline: string; description: string };
+/** landingPath: 도착 경로(선택, 예 "/renewal/rights"). 도메인은 받지 않는다 — 서버가 비즈채널 주소 + 경로 + UTM으로 최종 URL을 만든다(lib/ads/landing.ts). */
+export type ProposalCreative = { headline: string; description: string; landingPath?: string };
 export type ProposalGroup = { name: string; bidAmt: number; keywords: ProposalKeyword[]; creatives: ProposalCreative[] };
 export type ProposalPayload = { groups: ProposalGroup[] };
 

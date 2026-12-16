@@ -22,6 +22,7 @@ import { createEntity } from "./execution";
 import { readLandingUrl } from "./landing";
 import { adgroupName, campaignName } from "./names";
 import { findAdgroups, findAds, findCampaigns, findKeywords } from "./reconcile";
+import { finalUrl } from "./landing-path";
 import { buildAdgroup, buildCampaign, buildKeyword, buildTextAd } from "./requests";
 
 export type PriorOp = { status: string; naverId: string | null; createdAt: Date; slot?: string };
@@ -131,8 +132,9 @@ async function recordKeyword(ctx: ApplyCtx, groupId: string, k: ProposalKeyword,
   await stopIfUnsafe(ctx, "keyword", id, o);
 }
 
-/** 소재 최종 URL = 선택한 비즈채널(사이트)의 channelKey(landing.ts). 적용 1회에 1번만 읽는다. */
-async function landingUrl(ctx: ApplyCtx): Promise<string> {
+/** 소재 최종 URL의 바탕 = 선택한 비즈채널(사이트)의 channelKey(landing.ts). 적용 1회에 1번만 읽는다.
+ *  소재에 도착 경로가 있으면 이 주소 + 경로 + UTM(landing-path.ts finalUrl, utm_content = 광고그룹 id). */
+export async function landingUrl(ctx: ApplyCtx): Promise<string> {
   ctx.landingUrl ??= await readLandingUrl(ctx.client, ctx.account.businessChannelId as string);
   return ctx.landingUrl;
 }
@@ -146,9 +148,10 @@ export async function stepAd(ctx: ApplyCtx, groupId: string, label: string, ci: 
   const id = await ensureId(ctx, {
     step,
     mirror: async () => mirrored?.naverId ?? null,
-    find: async () => findAds(ctx.client, groupId, c, await mirroredIds(prisma.adCreative.findMany({ where: { adAccountId: ctx.account.id, parentNaverId: groupId }, select: { naverId: true } }))),
+    find: async () => findAds(ctx.client, groupId, c, await mirroredIds(prisma.adCreative.findMany({ where: { adAccountId: ctx.account.id, parentNaverId: groupId }, select: { naverId: true } })),
+      finalUrl(await landingUrl(ctx), c.landingPath, groupId)),
     create: async () => {
-      const url = await landingUrl(ctx);
+      const url = finalUrl(await landingUrl(ctx), c.landingPath, groupId);
       const body = buildTextAd(groupId, { headline: c.headline, description: c.description, pcUrl: url, mobileUrl: url });
       return (await createEntity(ctx.client, acct(ctx), { step: `${step}#${groupId}:${slot}`, method: "POST", path: "/ncc/ads", body, proposalId: ctx.proposalId },
         idSchema("nccAdId"), (r) => String(r.nccAdId))).nccAdId as string;

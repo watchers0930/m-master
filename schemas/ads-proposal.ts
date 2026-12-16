@@ -5,6 +5,7 @@
 import { z } from "zod";
 import { entityId } from "@/schemas/id";
 import { NAVER_ID_RE } from "@/schemas/ads";
+import { LANDING_PATH_MAX, LANDING_PATH_RE } from "@/lib/ads/landing-path";
 
 export const PROPOSAL_KINDS = ["new_campaign", "extend_group"] as const;
 export const PROPOSAL_STATUSES = ["draft", "pending_review", "approved", "rejected", "applying", "applied", "apply_failed"] as const;
@@ -28,11 +29,15 @@ function payloadShape(strict: boolean) {
     reason: label(200),
     evidence: z.unknown().optional(), // 받되 버린다 — 근거는 항상 서버가 통계로 채운다
   });
-  const creative = obj({ headline: z.string().max(MAX_COPY_INPUT), description: z.string().max(MAX_COPY_INPUT) });
+  const copy = { headline: z.string().max(MAX_COPY_INPUT), description: z.string().max(MAX_COPY_INPUT) };
+  // 도착 경로는 사람 편집 입력에서만 받는다. LLM 출력(strict=false)에선 모르는 필드로 버린다 — 형식 틀린 값으로 출력 전체가 실패하지 않게(codex 2차 MED).
+  const creative = strict
+    ? obj({ ...copy, landingPath: z.string().max(LANDING_PATH_MAX).regex(LANDING_PATH_RE, "도착 경로는 /로 시작하는 사이트 안 경로만 됩니다.").optional() })
+    : obj(copy);
   const group = obj({
     name: label(40),
     bidAmt: z.unknown(),
-    keywords: z.array(keyword).min(1).max(MAX_KEYWORDS_PER_GROUP),
+    keywords: z.array(keyword).max(MAX_KEYWORDS_PER_GROUP), // 하한은 종류별(proposal-check.ts) — 그룹 확장은 소재만 추가할 수 있다
     creatives: z.array(creative).min(1).max(MAX_CREATIVES),
   });
   return obj({ groups: z.array(group).min(1).max(MAX_GROUPS) });

@@ -2,7 +2,8 @@
 // 제안의 광고그룹 1개 편집(Task 12): 그룹 이름·기본 입찰, 키워드(문구·입찰·삭제, 근거 표시), 소재(제목·설명·삭제).
 // 린트 위반은 해당 칸 바로 아래에 표시한다. 저장하면 서버가 린트·입찰 상한을 다시 검사한다(화면은 검사하지 않는다).
 // 입찰 칸 옆에 서버가 보낸 허용 범위(DTO bidRange — invariants.ts 천장 함수)를 보여 주고 max 로 건다(공식은 복제하지 않는다).
-// 개수 하한(키워드 ≥ 1, 소재 ≥ 1)은 서버 스키마와 같게 삭제 버튼을 잠근다.
+// 개수 하한(키워드 ≥ 1 — 그룹 확장은 0 허용(소재만 추가), 소재 ≥ 1)은 서버 검사와 같게 삭제 버튼을 잠근다.
+// 소재 도착 경로(선택): 사이트 안 경로만 적는다. 서버가 비즈채널 주소 + 경로 + UTM으로 최종 URL을 만든다(lib/ads/landing-path.ts).
 'use client';
 
 import type { AdProposalDTO, ProposalGroup, ProposalLintIssue } from '@/types/ads';
@@ -25,8 +26,8 @@ function BidRangeHint({ range }: { range: BidRange }) {
   return <span style={{ fontSize: 12, color: 'var(--sub)', whiteSpace: 'nowrap' }}>{bidRangeLabel(range)}</span>;
 }
 
-export function ProposalGroupEditor({ index, group, issues, editable, bidRange, onChange }: {
-  index: number; group: ProposalGroup; issues: ProposalLintIssue[]; editable: boolean; bidRange: BidRange; onChange: (g: ProposalGroup) => void;
+export function ProposalGroupEditor({ index, group, issues, editable, bidRange, minKeywords = 1, onChange }: {
+  index: number; group: ProposalGroup; issues: ProposalLintIssue[]; editable: boolean; bidRange: BidRange; minKeywords?: number; onChange: (g: ProposalGroup) => void;
 }) {
   const setKeyword = (k: number, patch: Partial<ProposalGroup['keywords'][number]>) =>
     onChange({ ...group, keywords: group.keywords.map((x, i) => (i === k ? { ...x, ...patch } : x)) });
@@ -75,7 +76,7 @@ export function ProposalGroupEditor({ index, group, issues, editable, bidRange, 
                 <td style={{ ...tdStyle, color: 'var(--sub)', minWidth: 160 }}>{k.reason}</td>
                 <td style={{ ...tdStyle, width: 60 }}>
                   {editable && (
-                    <button type="button" className="btn btn-ghost" disabled={group.keywords.length <= 1}
+                    <button type="button" className="btn btn-ghost" disabled={group.keywords.length <= minKeywords}
                       onClick={() => onChange({ ...group, keywords: group.keywords.filter((_, n) => n !== i) })}>삭제</button>
                   )}
                 </td>
@@ -88,7 +89,7 @@ export function ProposalGroupEditor({ index, group, issues, editable, bidRange, 
       <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
         <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--sub)' }}>소재(파워링크 제목·설명)</span>
         {group.creatives.map((c, i) => (
-          <div key={i} style={{ display: 'grid', gridTemplateColumns: 'minmax(180px, 1fr) minmax(240px, 2fr) auto', gap: 10, alignItems: 'start' }}>
+          <div key={i} style={{ display: 'grid', gridTemplateColumns: 'minmax(180px, 1fr) minmax(240px, 2fr) minmax(160px, 1fr) auto', gap: 10, alignItems: 'start' }}>
             <label style={labelStyle}>
               제목 · {c.headline.length}자
               <input value={c.headline} maxLength={200} disabled={!editable} onChange={(e) => setCreative(i, { headline: e.target.value })} style={inputStyle} />
@@ -98,6 +99,11 @@ export function ProposalGroupEditor({ index, group, issues, editable, bidRange, 
               설명 · {c.description.length}자
               <input value={c.description} maxLength={200} disabled={!editable} onChange={(e) => setCreative(i, { description: e.target.value })} style={inputStyle} />
               <Issues list={issuesFor(issues, index, 'creative', i, 'description')} />
+            </label>
+            <label style={labelStyle}>
+              도착 경로(선택)
+              <input value={c.landingPath ?? ''} maxLength={200} placeholder="/renewal/rights" disabled={!editable}
+                onChange={(e) => setCreative(i, { landingPath: e.target.value.trim() || undefined })} style={inputStyle} />
             </label>
             <div style={{ paddingTop: 20 }}>
               {editable && (

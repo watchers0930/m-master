@@ -51,7 +51,7 @@ function Body({ proposal }: { proposal: AdProposalDTO }) {
       </Card>
       <ProposalEstimate proposalId={proposal.id} dirty={dirty} />
       {draft.groups.map((g, i) => (
-        <ProposalGroupEditor key={i} index={i} group={g} issues={dirty ? [] : issues} editable={editable} bidRange={proposal.bidRange} onChange={(next) => setGroup(i, next)} />
+        <ProposalGroupEditor key={i} index={i} group={g} issues={dirty ? [] : issues} editable={editable} bidRange={proposal.bidRange} minKeywords={proposal.kind === 'extend_group' ? 0 : 1} onChange={(next) => setGroup(i, next)} />
       ))}
       {applied && <ProposalEntities proposalId={proposal.id} accountId={proposal.accountId} />}
       {proposal.status === 'applied' && <ExtensionsCard proposalId={proposal.id} accountId={proposal.accountId} />}

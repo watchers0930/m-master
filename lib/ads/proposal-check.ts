@@ -78,9 +78,13 @@ export function checkPayload(shape: ProposalPayloadShape, ctx: CheckContext): { 
       const bid = bidProblem(k.bidAmt, ctx.caps, `${base}.keywords.${ki}.bidAmt`, problems);
       return [{ keyword: ctx.source === "llm" && stat ? stat.keyword : text, bidAmt: bid, reason: k.reason, evidence: evidenceOf(stat) }];
     });
-    if (keywords.length === 0)
+    if (keywords.length === 0 && !(ctx.kind === "extend_group" && ctx.source === "edit"))
       problems.push({ path: `${base}.keywords`, rule: "count", message: "리서치된 키워드가 하나도 없습니다. 제공된 키워드 목록에서만 고르세요." });
-    const creatives = g.creatives.map((c) => ({ headline: c.headline, description: c.description }));
+    // landingPath는 사람 편집 입력(strict 스키마)에만 있다 — LLM 출력 모양에는 없다
+    const creatives = g.creatives.map((c) => {
+      const landingPath = (c as { landingPath?: string }).landingPath;
+      return { headline: c.headline, description: c.description, ...(landingPath ? { landingPath } : {}) };
+    });
     return { name: g.name, bidAmt, keywords, creatives };
   });
   return { payload: { groups }, problems: problems.slice(0, MAX_PROBLEMS) };

@@ -65,15 +65,24 @@ export async function findKeywords(
 }
 
 const same = (a: string, b: string) => a.normalize("NFC").trim() === b.normalize("NFC").trim();
+/** URL 비교: 정규화된 href + 쿼리 매개변수 순서 무시(값·중복은 그대로). 경로 대소문자·끝 / 는 다른 자원일 수 있어 무시하지 않는다.
+ *  파싱 불가·없음 = 다름(모르면 채택하지 않는다 — 재전송 없이 uncertain으로 멈춘다). */
+const canonUrl = (raw: string) => { const u = new URL(raw.trim()); u.searchParams.sort(); return u.href; };
+const sameUrl = (a: string | undefined, b: string) => {
+  if (!a) return false;
+  try { return canonUrl(a) === canonUrl(b); } catch { return false; }
+};
 
-/** 소재 목록(명세: GET /ncc/ads?nccAdgroupId, 페이지 없음). 본문(ad)이 객체가 아닌 응답은 대조할 수 없어 후보가 아니다. */
+/** 소재 목록(명세: GET /ncc/ads?nccAdgroupId, 페이지 없음). 본문(ad)이 객체가 아닌 응답은 대조할 수 없어 후보가 아니다.
+ *  finalUrl: 이번에 보낼 도착 주소 — PC·모바일 둘 다 같아야 같은 소재로 본다(문구만 같고 도착 주소가 다른 소재 채택 금지). */
 export async function findAds(
-  client: NaverAdsClient, adgroupId: string, creative: { headline: string; description: string }, exclude: ReadonlySet<string>,
+  client: NaverAdsClient, adgroupId: string, creative: { headline: string; description: string }, exclude: ReadonlySet<string>, finalUrl: string,
 ): Promise<string[]> {
   const parsed = naverAdSchema.array().safeParse(await client.get("/ncc/ads", { nccAdgroupId: adgroupId }));
   if (!parsed.success) throw unexpectedNaverResponse();
   return parsed.data
     .filter((a) => live(a) && a.nccAdgroupId === adgroupId && a.type === "TEXT_45" && !exclude.has(a.nccAdId) && a.ad
-      && same(a.ad.headline, creative.headline) && same(a.ad.description, creative.description))
+      && same(a.ad.headline, creative.headline) && same(a.ad.description, creative.description)
+      && sameUrl(a.ad.pc?.final, finalUrl) && sameUrl(a.ad.mobile?.final, finalUrl))
     .map((a) => a.nccAdId);
 }

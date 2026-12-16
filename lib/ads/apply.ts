@@ -23,7 +23,9 @@ import { notFound, withAccountClient, type AdsDeps } from "./account-core";
 import { ATTACH_STEP } from "./apply-budget";
 import { ApplyFailure, failCodeOf } from "./apply-errors";
 import { checkTarget, retryPendingPauses, targetIsPaused } from "./apply-inspect";
-import { stepAd, stepAdgroup, stepCampaign, stepKeyword, stepProhibitedKeyword, type ApplyCtx, type PriorOp } from "./apply-steps";
+import { landingUrl, stepAd, stepAdgroup, stepCampaign, stepKeyword, stepProhibitedKeyword, type ApplyCtx, type PriorOp } from "./apply-steps";
+import { deadLinks } from "./extensions/pages";
+import { finalUrl, LANDING_PATH_MAX, LANDING_PATH_RE } from "./landing-path";
 import { assertExecutionEnabled } from "./execution";
 import { AdsHttpError } from "./http";
 import { caps } from "./invariants";
@@ -110,8 +112,24 @@ async function nextSlot(account: AdAccount, groupId: string): Promise<string> {
   return `a${max + 1}`;
 }
 
+/** 도착 경로가 있는 소재: 제안의 쓰기 전에 그 페이지가 열리는지 확인한다(확장소재 서브링크와 같은 검사 — pages.ts deadLinks).
+ *  하나라도 안 열리면 쓰기 0으로 멈춘다(적용 실패 뒤에는 편집할 수 없으니 화면은 새 제안을 안내한다). */
+async function checkLandingPages(ctx: ApplyCtx, payload: ProposalPayload, targetGroupId: string | null): Promise<void> {
+  const paths = [...new Set(payload.groups.flatMap((g) => g.creatives.flatMap((c) => (c.landingPath ? [c.landingPath] : []))))];
+  if (paths.length === 0) return;
+  ctx.step = "landing_pages";
+  // 저장된 값도 다시 본다(DB 직접 변조·옛 형식) — 형식이 틀리면 쓰기 0으로 확정 실패
+  if (paths.some((p) => p.length > LANDING_PATH_MAX || !LANDING_PATH_RE.test(p))) throw new ApplyFailure("invalid:landingPath");
+  const channel = await landingUrl(ctx);
+  // 실제 광고와 같은 형태(UTM 포함)로 확인한다(codex MED). 그룹 확장은 실제 그룹 id 그대로 = 광고 주소와 같다.
+  // 새 캠페인은 그룹이 아직 없어 utm_content만 고정값이다(값에 따라 막는 서버는 여기서 못 잡는다 — 알려진 한계).
+  const dead = await deadLinks(paths.map((p) => finalUrl(channel, p, targetGroupId ?? "landing-check")), new URL(channel).hostname.toLowerCase());
+  if (dead.length) throw new ApplyFailure("landing_unreachable");
+}
+
 async function run(ctx: ApplyCtx, row: AdProposal, payload: ProposalPayload, skipped: string[]): Promise<void> {
   await retryPendingPauses(ctx);
+  await checkLandingPages(ctx, payload, kindOf(row) === "extend_group" ? (row.targetAdgroupId as string) : null);
   ctx.step = "managed_keywords";
   const prohibited = await sellProhibitedKeywords(ctx.client, payload.groups.flatMap((g) => g.keywords.map((k) => k.keyword)));
   const keyword = async (groupId: string, label: string, i: number, k: ProposalKeyword) => {

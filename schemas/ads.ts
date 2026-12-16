@@ -93,7 +93,9 @@ export const naverKeywordSchema = z.object({
   nccKeywordId: naverId, nccAdgroupId: naverId, keyword: z.string(), userLock: z.boolean(), inspectStatus: optText, status: optText,
 });
 // ⚠️ 소재 본문(ad)의 응답 형태는 명세가 "string(json-schema form)"으로만 적는다. 객체로 오면 대조에 쓰고, 아니면 null(대조 불가).
-const naverAdBody = z.object({ headline: z.string(), description: z.string() }).nullable().catch(null);
+// pc·mobile.final은 도착 주소 대조용(12-16 codex HIGH — 같은 문구·다른 도착 주소의 소재를 채택하지 않게). 없으면 대조 불가로 본다.
+const adFinal = z.object({ final: z.string() }).optional().catch(undefined);
+const naverAdBody = z.object({ headline: z.string(), description: z.string(), pc: adFinal, mobile: adFinal }).nullable().catch(null);
 export const naverAdSchema = z.object({
   nccAdId: naverId, nccAdgroupId: naverId, type: z.string(), userLock: z.boolean(), inspectStatus: optText, status: optText, ad: naverAdBody.optional(),
 });

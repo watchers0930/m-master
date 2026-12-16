@@ -18,8 +18,8 @@ export function buildNaverCafeContent(text: string, imageUrls?: string[]): strin
   }
 
   // 표에 선을 넣는다(12-16 대장 지적: 카페는 맨 <table>을 선 없이 그린다 — 133번 실측 border 0px).
-  // 인라인 스타일은 쓰지 않는다: 표 셀에만 넣어도 카페 API가 403·코드 999로 거절(12-16 운영 2회·직접 호출 실측,
-  // 05-27 전 요소 스타일 403과 같은 판정). border 속성만으로 선이 그려진다(133번 화면 시험 1px).
+  // 인라인 스타일은 쓰지 않는다(05-27 전 요소 스타일 → 403 스팸 판정 이력). 12-16 셀 스타일 본문이 403·999로 거절됐으나
+  // 스타일을 빼고·제목을 바꿔도 같은 거절이라 원인 미확정(133번과 본문 중복·계정 단위 제한 가능성). border 속성만으로 선이 그려진다(화면 시험 1px).
   // 칸 여백(cellpadding)은 카페 CSS가 0으로 덮는다(실측) — 속성은 두되 여백은 기대하지 않는다.
   function flushTable() {
     if (!inTable || tableRows.length === 0) return;
