@@ -199,11 +199,16 @@ async function cafeApiPostWithImages(
 // ---------------------------------------------------------------------------
 async function handleCafeResponse(res: Response): Promise<{ res: Response; json: Record<string, unknown> }> {
   const json = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+  const naverError = (json?.message as { error?: { code?: string; msg?: string } })?.error;
 
-  if (
-    res.status === 403 ||
-    (json?.message as { error?: { code?: string } })?.error?.code === '999'
-  ) {
+  // 12-16: 실패 원인이 로그에 없어 카페 게시 실패(channel_error)를 진단하지 못했다 → 네이버 상태·코드·문구를 남긴다(비밀값 없음).
+  if (!res.ok || naverError?.code) {
+    console.error('[naver-cafe] 게시 거절·오류', { status: res.status, code: naverError?.code ?? null, msg: naverError?.msg?.slice(0, 200) ?? null });
+  }
+  // 403 = 네이버가 받지 않은 확정 거절(글 없음) → ChannelRejection(claim 'failed', 다시 게시 가능).
+  if (res.status === 403) throw new ChannelRejection();
+  // 999(스팸 방지)는 응답 상태와 함께 오는 형태를 실측하지 못했다 → 게시 여부 불명으로 남긴다(재전송 금지).
+  if (naverError?.code === '999') {
     throw new Error('네이버 카페 스팸 방지 감지 — 발행 간격을 늘려주세요 (최소 10초)');
   }
 

@@ -58,6 +58,8 @@ export async function executeClaim(claimId: string, send: () => Promise<SendResu
   catch (error) {
     // Adapters may have sent the request. Unknown transport outcomes must never be retried automatically.
     const definite = error instanceof ChannelRejection || error instanceof VisibilityError && error.status < 500;
+    // 원인을 남긴다(12-16 카페 channel_error 진단 불가). 메시지는 주소·토큰이 섞일 수 있어 남기지 않는다 — 채널 어댑터가 자기 응답 코드를 따로 기록한다.
+    console.error('[publish] send failed', { claimId, definite, type: error instanceof Error ? error.name : 'unknown' });
     await prisma.publishClaim.updateMany({ where: { id: claimId, status: 'claimed' }, data: {
       status: definite ? 'failed' : 'unknown', errorCode: 'channel_error', finishedAt: new Date(),
     } });
