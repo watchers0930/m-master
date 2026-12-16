@@ -6,6 +6,7 @@
 // 열람 순서(§7): 진단요약 → 채널 믹스 → 예산 제안 → 우선순위 액션 → 이력.
 
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import type { Market } from '@/types/visibility';
 import type { ConsultingReportDTO, EvidenceRef } from './types';
@@ -264,11 +265,15 @@ function ConsultingContent() {
 export default function ConsultingPage() {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-      <div>
-        <h1 style={{ fontSize: 16, fontWeight: 700, color: 'var(--text)' }}>마케팅 컨설팅</h1>
-        <p style={{ fontSize: 12, color: 'var(--sub)', marginTop: 2 }}>
-          저장된 SEO·GEO 진단과 연결된 GA4 성과를 종합해 채널 믹스·예산 배분·우선순위 액션을 제안합니다.
-        </p>
+      <div style={{ display: 'flex', alignItems: 'flex-end', gap: 12, flexWrap: 'wrap' }}>
+        <div>
+          <h1 style={{ fontSize: 16, fontWeight: 700, color: 'var(--text)' }}>마케팅 컨설팅</h1>
+          <p style={{ fontSize: 12, color: 'var(--sub)', marginTop: 2 }}>
+            저장된 SEO·GEO 진단과 연결된 GA4 성과를 종합해 채널 믹스·예산 배분·우선순위 액션을 제안합니다.
+          </p>
+        </div>
+        {/* 실행 보드(minteq F4) — 선택 도메인은 공용 저장소(selected-domain)로 이어진다 */}
+        <Link href="/consulting/board" className="btn btn-ghost" style={{ marginLeft: 'auto' }}>실행 보드</Link>
       </div>
 
       <ConsultingGate>

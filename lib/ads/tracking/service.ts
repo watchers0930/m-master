@@ -2,6 +2,8 @@
 // - 모든 진입점은 허용목록(assertAdsOwner) + ownerId 범위(loadOwnedAccount) — 남의 계정은 404.
 // - 설치 확인은 비즈채널 랜딩 URL(네이버 채널 GET 1회)을 같은 호스트 안에서만 읽는다(extensions/pages.ts getText 재사용).
 // - 공통키를 바꾸면 이전 확인 결과는 지운다(다른 키로 확인한 결과를 새 키의 '설치됨'으로 보이지 않게).
+// - 검증 기준 시각(tracking_basis_at, verify.ts): 공통키를 바꾸면 같은 CAS 갱신에서 now. 기준이 없는 계정(설계 §9 D2 — 백필 없음)은
+//   설치 확인이 installed를 처음 기록할 때 같은 트랜잭션에서 now로 세운다(D2-보완). 그 전 날짜의 전환은 검증 근거가 아니다.
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import type { AdAccountDTO } from "@/types/ads";
@@ -30,7 +32,7 @@ export async function saveTrackingSettings(ownerId: string, accountId: string, i
     data: {
       wcsKey: input.wcsKey,
       conversionTypes: input.conversionTypes,
-      ...(keyChanged ? { trackingCheck: Prisma.DbNull } : {}),
+      ...(keyChanged ? { trackingCheck: Prisma.DbNull, trackingBasisAt: new Date() } : {}),
     },
   });
   if (count === 0) throw new AdsHttpError("tracking_conflict", "다른 곳에서 공통키가 바뀌었습니다. 새로고침한 뒤 다시 저장하세요.", 409);
@@ -57,7 +59,11 @@ async function checkRow(row: Awaited<ReturnType<typeof loadOwnedAccount>>, deps:
     }
   }
   // 확인 도중 공통키·비즈채널이 바뀌었으면 옛 키·옛 사이트로 본 결과를 쓰지 않는다(조건부 갱신, codex 4차 MED).
-  await prisma.adAccount.updateMany({ where: { id: row.id, wcsKey: row.wcsKey, businessChannelId: row.businessChannelId }, data: { trackingCheck: result } });
+  const same = { id: row.id, wcsKey: row.wcsKey, businessChannelId: row.businessChannelId };
+  const write = prisma.adAccount.updateMany({ where: same, data: { trackingCheck: result } });
+  if (result.status !== "installed") await write;
+  // 기준 없는 계정의 첫 installed → 기준 = 확인 시각(D2-보완). 기준이 이미 있으면 덮지 않는다(조건 trackingBasisAt: null).
+  else await prisma.$transaction([write, prisma.adAccount.updateMany({ where: { ...same, trackingBasisAt: null }, data: { trackingBasisAt: new Date(checkedAt) } })]);
   return result;
 }
 

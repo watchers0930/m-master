@@ -17,6 +17,7 @@ import { filterHash } from "./pagination";
 import { checkSeoBudget } from "./budget";
 import { FREE_OPERATIONS } from "./adapters/metric-contract";
 import {
+  auditEngines,
   buildPlans,
   taskData,
   type Config,
@@ -31,10 +32,8 @@ import {
 } from "./reservations";
 import { recoverExpired } from "./pending";
 import { getAudit, ownedDomain } from "./data";
-import { technicalChecks } from "./checks";
-import { technicalScore } from "./score";
-import { PAYMENT_REQUIRED_MESSAGE } from "./messages";
-import { checkpointSchema } from "./adapters/types";
+import { synthesize } from "./synthesize";
+import { scheduleDirectCheck } from "./direct/schedule";
 export async function runAudit(
   ownerId: string,
   input: RunInput,
@@ -42,12 +41,7 @@ export async function runAudit(
 ) {
   const domain = await ownedDomain(ownerId, input.domainId);
   const market = marketSchema.parse(domain.market);
-  const engines = [
-    ...(input.engines ??
-      (market === "ko-KR"
-        ? (["google", "naver"] as const)
-        : (["google"] as const))),
-  ].sort();
+  const engines = auditEngines(market, input.engines);
   if (engines.includes("naver") && market !== "ko-KR")
     throw new VisibilityError(
       "bad_request",
@@ -148,6 +142,7 @@ export async function runAudit(
             : (input.paths ?? ["/"]).length
           : null,
       metricScheduling: scope === "full" || scope === "research" ? "waiting" : undefined,
+      directCheck: scope === "full" || scope === "technical" ? "waiting" : undefined,
       autoRankings: scope === "full" && !input.keywordIds,
       autoRankingsState:
         scope === "full" && !input.keywordIds ? "waiting" : undefined,
@@ -270,6 +265,13 @@ export async function processAudit(
       refused = error;
     }
   await Promise.all(claims.map((task) => executeTask(task)));
+  // 직접 확인(무료, 외부 I/O 없는 예약)은 수거·제출 어느 경로에서든 onpage 가 끝났으면 예약한다(lib/seo/direct/schedule.ts).
+  try {
+    await scheduleDirectCheck(ownerId, id);
+  } catch (error) {
+    await synthesize(ownerId, id);
+    throw refused ?? error;
+  }
   if (refused) {
     await synthesize(ownerId, id);
     throw refused;
@@ -289,76 +291,4 @@ export async function processAudit(
     throw error;
   }
   await synthesize(ownerId, id);
-}
-async function synthesize(ownerId: string, id: string) {
-  await prisma.$transaction(async (tx) => {
-    await lockOwner(tx, ownerId);
-    const audit = await tx.seoAudit.findFirst({
-      where: { id, domain: { ownerId } },
-      select: { frozenConfig: true, completedAt: true },
-    });
-    if (!audit) notFound();
-    const tasks = await tx.seoTask.findMany({
-      where: { auditId: id, ownerId },
-      select: {
-        status: true,
-        costKrw: true,
-        resultCheckpoint: true,
-        operation: true,
-        failReason: true,
-      },
-    });
-    const config = audit.frozenConfig as unknown as Config;
-    const pending =
-      config.autoRankings || config.metricScheduling === "waiting" ||
-      tasks.some((t) => ["pending", "claimed", "submitted"].includes(t.status));
-    const success = tasks.filter((t) =>
-      ["completed", "partial"].includes(t.status),
-    ).length;
-    // Preserve incomplete automatic collection, including legacy skipped policy markers.
-    const automaticIncomplete =
-      config.autoRankingsState === "skipped" ||
-      config.autoRankingsState === "expired" || config.metricScheduling === "expired";
-    const status = pending
-      ? "pending"
-      : !automaticIncomplete &&
-          tasks.every((t) => ["completed", "skipped"].includes(t.status))
-        ? "completed"
-        : success
-          ? "partial"
-          : "failed";
-    const technical = tasks
-      .filter((t) => t.operation.startsWith("onpage") && t.resultCheckpoint)
-      .map((t) => checkpointSchema.parse(t.resultCheckpoint));
-    const pages = technical.flatMap((t) => t.pages);
-    const { checks, coefficients } = technicalChecks(
-      pages,
-      technical.find((t) => t.collection)?.collection,
-    );
-    const score = technicalScore(checks, coefficients);
-    await tx.seoAudit.update({
-      where: { id },
-      data: {
-        status,
-        frozenConfig: {
-          ...config,
-          crawledPages: technical.length
-            ? technical.reduce((n, t) => n + (t.crawledPages ?? 0), 0)
-            : null,
-        } as unknown as Prisma.InputJsonValue,
-        costKrw: tasks.reduce((n, t) => n + t.costKrw, 0),
-        ...(config.scope === "full" || config.scope === "technical"
-          ? { ...score, checks: checks as unknown as Prisma.InputJsonValue }
-          : {}),
-        completedAt: pending ? null : (audit.completedAt ?? new Date()),
-        failReason: tasks.some((t) => t.status === "uncertain")
-          ? "과금 대조 및 복구가 필요한 작업이 있습니다."
-          : tasks.some((t) => t.failReason === PAYMENT_REQUIRED_MESSAGE)
-            ? PAYMENT_REQUIRED_MESSAGE
-          : status === "partial" || status === "failed"
-            ? "일부 수집이 실패했거나 실행 조건으로 완료되지 않았습니다."
-            : null,
-      },
-    });
-  });
 }

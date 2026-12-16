@@ -13,6 +13,7 @@ import { utcTimestamp } from "@/lib/sql-time";
 import { citationHost } from "@/lib/visibility/normalize";
 import { ga4Evidence } from "./ga4-evidence";
 import type { Ga4Collection } from "./ga4-collect";
+import { coveragePercent, scoreView } from "@/lib/seo/score-view";
 class SourceReadFailure extends Error {
     constructor(readonly source: EvidenceSource) { super("stored source read failed"); }
 }
@@ -62,7 +63,7 @@ export async function collectInput(ownerId: string, domain: {
                     const where = { domainId: domain.id, market: domain.market, domain: { ownerId } };
                     const audit = await tx.seoAudit.findFirst({ where: { ...where, scope: "full", status: "completed", completedAt: { lte: to } },
                         orderBy: [{ completedAt: "desc" }, { id: "asc" }],
-                        select: { id: true, technicalScore: true, coverage: true, completedAt: true, checks: true } });
+                        select: { id: true, technicalScore: true, coverage: true, scoreVersion: true, completedAt: true, checks: true } });
                     const latest = await tx.seoAudit.findFirst({ where: { ...where, scope: "full", createdAt: { lte: to } },
                         orderBy: [{ createdAt: "desc" }, { id: "asc" }], select: { status: true, createdAt: true } });
                     // 구글 행만 — 증거에 엔진 표시가 없어 네이버 검색량 행(engine=naver)이 섞이면 같은 키워드가 다른 수치로 두 번 들어간다.
@@ -96,7 +97,8 @@ export async function collectInput(ownerId: string, domain: {
                     snapshot.selection.push({ source: "seo_rankings", total: groups[0].total, selected: rankings.length, limit: 100, rule: "latest per keyword/engine/device" });
                     if (audit) {
                         observedAt = audit.completedAt;
-                        add("seo_tech_score", source, "기술 점수", audit.technicalScore, observedAt, "점");
+                        const view = scoreView(audit.technicalScore, audit.coverage, audit.scoreVersion === "v2" ? "v2" : "v1");
+                        add("seo_tech_score", source, "기술 점수", view.kind === "score" ? view.score : null, observedAt, "점");
                         add("seo_coverage", source, "점검 커버리지", audit.coverage, observedAt);
                         const checks = Array.isArray(audit.checks) ? audit.checks : [];
                         for (const check of checks.slice(0, 15)) {
@@ -108,8 +110,13 @@ export async function collectInput(ownerId: string, domain: {
                             status = "stale";
                             reason = "기술 감사가 관측 기간보다 오래되었습니다.";
                         }
-                        else
-                            status = audit.coverage === 1 ? "available" : "partial";
+                        else {
+                            status = view.kind === "score" ? "available" : "partial";
+                            if (view.kind === "insufficient") {
+                                const percent = coveragePercent(audit.coverage);
+                                reason = `판정 부족(판정률 ${percent === null ? "미확인" : `${percent}%`})`;
+                            }
+                        }
                     }
                     for (const k of keywords) {
                         add(`seo_kw_${k.id}`, source, `키워드: ${k.keyword.slice(0, 150)} (규모 ${k.volumeScale ?? "미상"}, 기간 ${k.volumePeriod ?? "미상"})`, k.searchVolume, k.metricsUpdatedAt);

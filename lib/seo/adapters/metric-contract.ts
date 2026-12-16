@@ -12,8 +12,9 @@ export const METRIC_OPERATIONS = ["kw_difficulty", "kw_demand", "kw_ads"] as con
  * 난이도·월별 수요는 호출당 $0.012 + 키워드당이고, 월별 수요는 저장본 크기 때문에 10개 묶음을 유지한다.
  */
 export const METRIC_BATCH: Record<(typeof METRIC_OPERATIONS)[number], number> = { kw_difficulty: 10, kw_demand: 10, kw_ads: NEW_METRIC_KEYWORD_CAP };
-/** 공급사 과금이 없는 작업 — 단가·예산 검사를 거치지 않고, 중단돼도 '과금 미확정'으로 묶지 않는다(네이버 검색량: 연결된 검색광고 계정의 키워드 도구). */
-export const FREE_OPERATIONS = ["naver_volume"];
+/** 공급사 과금이 없는 작업 — 단가·예산 검사를 거치지 않고, 중단돼도 '과금 미확정'으로 묶지 않는다
+ *  (네이버 검색량: 연결된 검색광고 계정의 키워드 도구, SEO 직접 확인: 우리 서버가 대상 사이트를 직접 요청 — lib/seo/direct). */
+export const FREE_OPERATIONS = ["naver_volume", "seo_direct"];
 export const isFreeOperation = (operation: string) => FREE_OPERATIONS.includes(operation);
 export const isMetricOperation = (operation: string) => METRIC_OPERATIONS.some(v => v === operation);
 export const monthSchema = z.strictObject({ year: z.number().int().min(2000).max(2200),

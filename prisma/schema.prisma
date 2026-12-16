@@ -266,6 +266,7 @@ model Domain {
   seoDemandPoints SeoDemandPoint[]
   consultingReports ConsultingReport[]
   visibilityQueries VisibilityQuery[]
+  actionReviews ActionReview[]
   @@unique([ownerId, url]) // 같은 소유자·호스트 중복 차단. 서로 다른 소유자는 같은 호스트 가능
   @@index([ownerId])
   @@map("domains")
@@ -650,6 +651,8 @@ model AdAccount { // ad_accounts — 네이버 검색광고 계정 연결(키는
   wcsKey            String?   @map("wcs_key")             // 네이버 전환 추적 공통키(s_…, 4.5단계). 고객사 사이트에 설치될 값
   conversionTypes   Json      @default("[]") @map("conversion_types") // 측정할 전환 유형 코드 목록(공식 type 코드)
   trackingCheck     Json?     @map("tracking_check")      // 마지막 설치 확인 결과 {status, checkedAt, url, foundKeys} — lib/ads/tracking/check.ts
+  trackingBasisAt   DateTime? @map("tracking_basis_at")   // 전환 추적 검증 기준 시각(공통키·비즈채널·API 키 변경, 최초 연결·첫 installed). 이 시각 KST 날짜 이후 ccnt만 근거 — lib/ads/tracking/verify.ts
+  statsSyncedAt     DateTime? @map("stats_synced_at")     // 성과 수집(sync-stats)이 이 계정 캠페인 성과를 마지막으로 빠짐없이 받은 시각
   createdAt         DateTime  @default(now()) @map("created_at")
   updatedAt         DateTime  @updatedAt @map("updated_at")
   owner        User                 @relation(fields: [ownerId], references: [id], onDelete: Restrict)
@@ -826,6 +829,33 @@ model AdExtension { // ad_extensions — MINTEQ가 만든 확장소재 미러(�
   @@map("ad_extensions")
 }
 
+model ActionReview { // action_reviews — 실행 보드 승인·실행 기록(minteq 설계 §2.1). 감사 성격이라 삭제 경로 없음(도메인 삭제 시 cascade)
+  id             String    @id @default(cuid())
+  ownerId        String    @map("owner_id")
+  domainId       String?   @map("domain_id")              // 광고 계정 단위 항목은 null
+  itemKey        String    @map("item_key")               // BoardItemKey(types/board.ts)
+  actionType     String    @map("action_type")            // seo_reaudit | ads_extend_group | ads_extensions
+  idempotencyKey String    @map("idempotency_key")        // 클라이언트 생성 UUID
+  previewHash    String    @map("preview_hash")           // 승인 대상(대상·변경·비용·근거) 해시
+  evidenceHash   String    @map("evidence_hash")          // 승인 당시 근거 해시
+  preview        Json                                     // 승인한 미리보기 원문(≤16KB, 비밀값 없음)
+  baseline       Json                                     // 실행 전 관측(Observation[] ≤20)
+  status         String    @default("executing")          // executing | executed | failed | uncertain
+  resultRef      Json?     @map("result_ref")             // {auditId}|{proposalId}|{outcomes[]}
+  failCode       String?   @map("fail_code")
+  approvedAt     DateTime  @default(now()) @map("approved_at")
+  executedAt     DateTime? @map("executed_at")
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @updatedAt @map("updated_at")
+  owner          User      @relation(fields: [ownerId], references: [id], onDelete: Restrict)
+  domain         Domain?   @relation(fields: [domainId], references: [id], onDelete: Cascade)
+
+  @@unique([ownerId, idempotencyKey], map: "action_reviews_owner_idem_uq")
+  @@index([ownerId, domainId, createdAt(sort: Desc), id], map: "action_reviews_owner_domain_idx")
+  @@index([ownerId, itemKey, createdAt(sort: Desc)], map: "action_reviews_owner_item_idx")
+  @@map("action_reviews")
+}
+
 model AdPerformanceDaily { // ad_performance_daily — 일별 성과(KST 날짜, 최근 7일 재수집 upsert)
   id          String    @id @default(cuid())
   ownerId     String    @map("owner_id")
@@ -922,6 +952,7 @@ model User { // users — 사용자 (멀티테넌시 핵심)
   adPerformance      AdPerformanceDaily[]
   adOperationLogs    AdOperationLog[]
   adAlerts           AdAlert[]
+  actionReviews      ActionReview[]
   @@map("users")
 }
 

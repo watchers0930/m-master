@@ -4,8 +4,8 @@
 //   리다이렉트도 같은 호스트·기본 포트(443)만 따라간다. 본문을 읽다 끊긴 페이지는 제목 없음으로 넘어간다.
 // - deadLinks: 각 주소를 GET(리다이렉트는 같은 호스트 안에서 최대 3번)해 최종 200이 아니면 죽은 링크. 등록 직전에 부른다.
 // 요청 대상은 늘 랜딩 호스트로 제한된다(입력 주소는 rules.ts가 같은 호스트만 통과시킨다 — 다른 호스트로 리다이렉트되면 죽은 링크).
-import { isPublicHost } from "@/lib/net/public-host";
 import { safeFetch } from "@/lib/net/safe-fetch";
+import { fetchSameHost, readCapped } from "@/lib/net/same-host-fetch";
 
 export type SitePage = { url: string; title: string | null };
 type Fetch = typeof fetch;
@@ -17,49 +17,11 @@ const MAX_BYTES = 1_000_000;
 const MAX_REDIRECTS = 3;
 const MAX_CHILD_SITEMAPS = 3;
 
-async function readCapped(res: Response, max: number): Promise<string> {
-  if (!res.body) return "";
-  const reader = res.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let size = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    chunks.push(value);
-    size += value.byteLength;
-    if (size >= max) { await reader.cancel(); break; }
-  }
-  return new TextDecoder().decode(Buffer.concat(chunks).subarray(0, max));
-}
-
-/** 같은 호스트 안에서만 리다이렉트를 따라간다. 최종 응답(다른 호스트·횟수 초과·네트워크 오류면 null). */
+/** 같은 호스트 안에서만 리다이렉트를 따라간 최종 응답(다른 호스트·횟수 초과·네트워크 오류면 null) — lib/net/same-host-fetch.ts 공용 구현.
+ *  첫 요청도 리다이렉트와 같은 기준 + 공개 주소 확인(codex 4차 HIGH — 첫 요청 SSRF), http 랜딩도 읽는다(80·443 기본 포트만, codex 5차 MED). */
 async function getSameHost(url: string, host: string, fetchImpl: Fetch): Promise<Response | null> {
-  // 첫 요청도 리다이렉트와 같은 기준(https·기본 포트·사용자 정보 없음·같은 호스트) + 공개 주소(DNS 결과가 사설·루프백·메타데이터 대역이면 거절).
-  // 리다이렉트는 같은 호스트만 따라가므로 이 한 번의 확인이 전 구간에 적용된다(codex 4차 HIGH — 첫 요청 SSRF). SEO 진단과 같은 검사(lib/net/public-host.ts).
-  let first: URL;
-  try { first = new URL(url); } catch { return null; }
-  // http 랜딩도 읽는다(80·443 기본 포트만) — 주소 검사는 연결 순간(safe-fetch)이 맡는다(codex 5차 MED).
-  if ((first.protocol !== "https:" && first.protocol !== "http:") || first.hostname.toLowerCase() !== host || (first.port && first.port !== "443" && first.port !== "80") || first.username || first.password) return null;
-  if (!(await isPublicHost(host))) return null;
-  let current = url;
-  for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
-    let res: Response;
-    try {
-      res = await fetchImpl(current, { redirect: "manual", signal: AbortSignal.timeout(TIMEOUT_MS), headers: { "User-Agent": "MINTEQ-link-check/1.0" } });
-    } catch {
-      return null;
-    }
-    const location = res.headers.get("location");
-    if (res.status < 300 || res.status >= 400 || !location) return res;
-    await res.body?.cancel().catch(() => {}); // 리다이렉트 본문 오류가 전체를 깨지 않게(codex MED 2차)
-    let next: URL;
-    try { next = new URL(location, current); } catch { return null; }
-    // https 로 올리는 것과, http 로 시작했다면 같은 호스트 http(80) 안의 이동도 따라간다(독립 검토 LOW). 주소 검사는 연결 순간(safe-fetch).
-    const okScheme = next.protocol === "https:" ? (!next.port || next.port === "443") : next.protocol === "http:" && first.protocol === "http:" && (!next.port || next.port === "80");
-    if (!okScheme || next.hostname.toLowerCase() !== host || next.username || next.password) return null;
-    current = next.toString();
-  }
-  return null;
+  const r = await fetchSameHost(url, { host, fetchImpl, timeoutMs: TIMEOUT_MS, maxRedirects: MAX_REDIRECTS });
+  return r.ok ? r.response : null;
 }
 
 const decode = (s: string) => s.replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'");
@@ -69,7 +31,7 @@ export async function getText(url: string, host: string, fetchImpl: Fetch, max: 
   const res = await getSameHost(url, host, fetchImpl);
   if (!res || res.status !== 200) { await res?.body?.cancel().catch(() => {}); return null; }
   try {
-    return await readCapped(res, max);
+    return (await readCapped(res, max)).text;
   } catch {
     return null;
   }

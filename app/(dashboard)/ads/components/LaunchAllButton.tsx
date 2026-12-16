@@ -8,10 +8,11 @@ import type { ErrorView } from '@/lib/api/ads-format';
 import { lockErrorView } from '@/lib/api/ads-safety';
 import { LAUNCH_LABEL, LAUNCH_ORDER, launchResultView, planLaunch } from '@/lib/api/ads-launch';
 import { useLaunchAll } from '@/hooks/useAdsOverview';
-import { TRACKING_LABEL, isTrackingTrusted } from '@/lib/ads/tracking/check';
+import { isTrackingTrusted } from '@/lib/ads/tracking/check';
 import type { AdOverviewDTO } from '@/types/ads';
 import { usePageLockNotices } from './LockNotices';
 import { Notice, subText } from './ui';
+import { untrustedReason } from '../tracking-view';
 
 export function LaunchAllButton({ overview, proposalId, accountId }: { overview: AdOverviewDTO; proposalId: string; accountId: string }) {
   const launch = useLaunchAll(accountId);
@@ -25,11 +26,12 @@ export function LaunchAllButton({ overview, proposalId, accountId }: { overview:
     .map(([t, n]) => `${LAUNCH_LABEL[t]} ${n}`).join(' · ');
   const run = () => {
     const cap = overview.account.dailyCapKrw.toLocaleString('ko-KR');
-    // 4.5단계: 전환 추적이 확인되지 않은 계정은 경고만(차단 아님) — 켜도 가입·구매 성과를 알 수 없다.
+    // 4.5단계: 전환 추적이 검증되지 않은 계정은 경고만(차단 아님) — 켜도 가입·구매 성과를 알 수 없다.
+    // 신뢰 = 설치 확인(3일 이내) + 네이버 집계 검증(minteq 설계 §2.2). 판정은 isTrackingTrusted 단일 출처.
     const check = overview.account.tracking.check;
-    const why = !check ? '확인 기록 없음' : check.status === 'installed' ? `마지막 확인이 오래됨 ${new Date(check.checkedAt).toLocaleDateString('ko-KR')}` : TRACKING_LABEL[check.status];
-    const trackingWarn = isTrackingTrusted(check) ? '' :
-      `\n\n⚠️ 전환 추적이 확인되지 않았습니다(${why}). 켜도 가입·구매 같은 성과를 알 수 없습니다. 광고 계정 화면의 '전환 추적'에서 먼저 확인하는 것을 권합니다.`;
+    const verification = overview.account.trackingVerification;
+    const trackingWarn = isTrackingTrusted(check, verification) ? '' :
+      `\n\n⚠️ 전환 추적이 검증되지 않았습니다(${untrustedReason(check, verification)}). 켜도 가입·구매 같은 성과를 알 수 없습니다. 광고 계정 화면의 '전환 추적'에서 먼저 확인하는 것을 권합니다.`;
     if (!confirm(`이 제안의 꺼진 항목 ${total}개(${counts})를 차례로 켭니다. 켜면 광고가 노출되고 비용이 나갑니다(하루 상한 ${cap}원).${trackingWarn}\n\n계속할까요?`)) return;
     setView(null);
     launch.mutate(plan.items, {

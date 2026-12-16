@@ -11,6 +11,9 @@
 //   유효한 응답에 없는 id는 쓰지 않는다(활동 없음일 가능성 — 0행을 만들지 않는다).
 // - 상한: 종류마다 MAX_ENTITIES(2,000)개, 시간 예산 BUDGET_MS(240초). 둘 다 시작 위치를 KST 날짜마다 돌린다(같은 꼬리가 늘 빠지지 않게).
 //   잘리면(상한 또는 시간) 개수를 담은 경고 로그 1줄 '[ads] stats sync truncated' { accountId, entityCap, skippedBatches, totalBatches }.
+// - 동기화 시각(AdAccount.statsSyncedAt, minteq 설계 §2.1): 캠페인 묶음을 빠짐없이 받은 실행만 기록한다(캠페인 행 = 계정 전환 합계).
+//   캠페인 묶음이 하나라도 건너뛰어졌거나(형식 오류·시간 예산) 캠페인이 상한에 잘렸거나 캠페인 미러가 없으면 기록하지 않는다 —
+//   전환 0을 '미검증'으로 단정할 근거가 없으므로(tracking/verify.ts는 이 시각이 없으면 unknown).
 import { randomUUID } from "node:crypto";
 import { Prisma, type AdAccount } from "@prisma/client";
 import { NaverAdsError, type NaverAdsClient } from "@/lib/external/naver-searchad";
@@ -30,7 +33,7 @@ const DAY_MS = 86_400_000;
 
 type EntityType = "campaign" | "adgroup" | "keyword";
 export type StatsAccountResult = { accountId: string; outcome: "ok" | "error"; reason?: string; upserted: number; skippedBatches: number };
-type Run = { client: NaverAdsClient; account: AdAccount; result: StatsAccountResult };
+type Run = { client: NaverAdsClient; account: AdAccount; result: StatsAccountResult; campaignSkipped: number };
 /** clock·budgetMs: 시간 예산 시계(테스트 주입). */
 export type SyncStatsDeps = AdsDeps & { clock?: () => number; budgetMs?: number };
 type Metrics = { impCnt: number; clkCnt: number; salesAmt: number; ccnt: number; rnkSum: number; rnkImp: number; rnkLast: number | null };
@@ -91,6 +94,7 @@ async function writeBatch(run: Run, type: EntityType, day: string, rows: Map<str
 }
 
 async function syncBatch(run: Run, type: EntityType, chunk: string[], day: string): Promise<void> {
+  const skip = () => { run.result.skippedBatches++; if (type === "campaign") run.campaignSkipped++; };
   let raw: unknown;
   try {
     raw = await run.client.get("/stats", statsQuery(chunk, day, STATS_FIELDS));
@@ -101,7 +105,7 @@ async function syncBatch(run: Run, type: EntityType, chunk: string[], day: strin
   const parsed = naverStatsDetailSchema.safeParse(raw);
   if (!parsed.success) {
     console.error("[ads] stats batch skipped", { accountId: run.account.id, type, day });
-    run.result.skippedBatches++;
+    skip();
     return;
   }
   await writeBatch(run, type, day, mergeRows(parsed.data.data, new Set(chunk)));
@@ -109,10 +113,10 @@ async function syncBatch(run: Run, type: EntityType, chunk: string[], day: strin
 
 type Clock = { now: () => number; deadline: number; rotation: number };
 
-async function syncAccount(account: AdAccount, days: string[], clock: Clock, deps: AdsDeps): Promise<StatsAccountResult> {
+async function syncAccount(account: AdAccount, days: string[], clock: Clock, deps: AdsDeps, now: Date): Promise<StatsAccountResult> {
   const result: StatsAccountResult = { accountId: account.id, outcome: "ok", upserted: 0, skippedBatches: 0 };
   await withAccountClient(account, deps, async (client) => {
-    const run: Run = { client, account, result };
+    const run: Run = { client, account, result, campaignSkipped: 0 };
     const batches: { type: EntityType; chunk: string[]; day: string }[] = [];
     const entityCap: Record<string, { total: number; kept: number }> = {};
     for (const type of ["campaign", "adgroup", "keyword"] as const) {
@@ -123,11 +127,14 @@ async function syncAccount(account: AdAccount, days: string[], clock: Clock, dep
     const start = batches.length ? clock.rotation % batches.length : 0; // 시간 예산에 걸려도 날마다 다른 묶음부터
     for (let k = 0; k < batches.length; k++) {
       const b = batches[(start + k) % batches.length];
-      if (clock.now() > clock.deadline) { result.skippedBatches++; continue; }
+      if (clock.now() > clock.deadline) { result.skippedBatches++; if (b.type === "campaign") run.campaignSkipped++; continue; }
       await syncBatch(run, b.type, b.chunk, b.day);
     }
     if (Object.keys(entityCap).length || result.skippedBatches)
       console.warn("[ads] stats sync truncated", { accountId: account.id, entityCap, skippedBatches: result.skippedBatches, totalBatches: batches.length });
+    const campaignBatches = batches.filter((b) => b.type === "campaign").length;
+    if (campaignBatches > 0 && run.campaignSkipped === 0 && !entityCap.campaign)
+      await prisma.adAccount.updateMany({ where: { id: account.id, ownerId: account.ownerId }, data: { statsSyncedAt: now } });
   });
   return result;
 }
@@ -141,7 +148,7 @@ export async function syncStats(days = 7, now: Date = new Date(), deps: SyncStat
   const results: StatsAccountResult[] = [];
   for (const account of accounts) {
     try {
-      results.push(await syncAccount(account, dayList, clock, deps));
+      results.push(await syncAccount(account, dayList, clock, deps, now));
     } catch (error) {
       const reason = error instanceof NaverAdsError ? error.reason : error instanceof Error ? error.name : "unknown";
       console.error("[ads] stats sync account failed", { accountId: account.id, reason });

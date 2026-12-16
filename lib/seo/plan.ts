@@ -27,6 +27,8 @@ export interface Config extends RunInput {
   requestedPages: number | null;
   autoRankings: boolean;
   metricScheduling?: "waiting" | "scheduled" | "expired";
+  /** 무료 직접 확인(seo_direct) 예약 상태 — 기술 진단(full·technical)만. 없으면 과거 진단(직접 확인 없음). lib/seo/direct/schedule.ts */
+  directCheck?: "waiting" | "scheduled" | "expired";
   autoRankingsState?: "waiting" | "scheduled" | "skipped" | "expired";
 }
 export interface TaskPlan {
@@ -46,13 +48,56 @@ export function taskData(t: TaskPlan, ownerId: string, runKey: string) {
     frozenInput: t.frozenInput as unknown as Prisma.InputJsonValue,
   };
 }
+/** 진단 엔진 기본값(runAudit·견적 공용): 지정이 없으면 한국 시장은 구글·네이버, 그 밖은 구글. 정렬해 해시·비교가 안정적이게 한다. */
+export function auditEngines(market: Market, engines?: SeoEngine[]): SeoEngine[] {
+  return [...(engines ?? (market === "ko-KR" ? (["google", "naver"] as const) : (["google"] as const)))].sort();
+}
+/** 작업이 실제로 예약할 단위 수(지표 작업은 입력 키워드 수 기준 — metric-contract). taskPlan·견적 공용. */
+export function effectiveUnits(operation: string, input: FrozenInput, units = 1): number {
+  return isMetricOperation(operation) ? metricUnits(operation, input) : units;
+}
+export interface PlannedOperation {
+  operation: string;
+  itemKey: string;
+  input: FrozenInput;
+  units: number;
+}
+type PlanShape = Pick<Config, "host" | "market" | "scope" | "mode" | "paths" | "keywords" | "engines">;
+/**
+ * 부작용 없는 작업 계획(minteq 설계 §1.2 — buildPlans와 재진단 견적 reaudit-quote.ts가 함께 쓴다). DB를 읽거나 쓰지 않는다.
+ * keywordCount = 고른 순위 키워드 수(정규화 중복 제거 후). 순위 작업은 키워드 × 엔진마다 1개이며 itemKey·keyword는 견적용 자리표시자다 —
+ * 실제 순위 작업은 키워드 행을 확인·예약하는 rankPlans가 만든다(buildPlans는 keywordCount 0으로 부른다).
+ * 키워드 발견 뒤 예약되는 네이버 검색량·자동 순위는 발견 결과에 따라 달라 여기 포함하지 않는다.
+ */
+export function plannedOperations(config: PlanShape, keywordCount: number): PlannedOperation[] {
+  const input = { host: config.host, market: config.market };
+  const ops: PlannedOperation[] = [];
+  if (config.scope === "full" || config.scope === "technical") {
+    if (config.mode === "crawl") ops.push({ operation: "onpage_crawl", itemKey: "-", input, units: 20 });
+    else {
+      const paths = config.paths ?? ["/"];
+      ops.push({ operation: "onpage_instant", itemKey: "-", input: { ...input, paths }, units: paths.length });
+    }
+  }
+  if (config.scope === "full" || config.scope === "research") {
+    ops.push(
+      { operation: "labs_ranked", itemKey: "-", input, units: 100 },
+      { operation: "keywords_for_site", itemKey: "-", input: { ...input, keywords: config.keywords }, units: 1 },
+    );
+    // 네이버 검색량은 키워드 발견이 끝난 뒤 예약한다(lib/seo/metric-scheduling.ts) — 발견한 키워드가 조회 대상이라서.
+  }
+  for (let i = 0; i < Math.max(0, Math.floor(keywordCount)); i++)
+    for (const engine of config.engines)
+      ops.push({ operation: `serp_${engine}`, itemKey: `#${i}:${engine}`, input: { ...input, engine }, units: 1 });
+  return ops;
+}
 export function taskPlan(
   operation: string,
   itemKey: string,
   input: FrozenInput,
   units = 1,
 ): TaskPlan {
-  if (isMetricOperation(operation)) units = metricUnits(operation, input);
+  units = effectiveUnits(operation, input, units);
   if (!supported(operation, input.market))
     return {
       operation,
@@ -187,31 +232,9 @@ export async function buildPlans(
   config: Config,
   plan: PlanKey,
 ) {
-  const input = { host: config.host, market: config.market };
-  const tasks: TaskPlan[] = [];
-  if (config.scope === "full" || config.scope === "technical") {
-    if (config.mode === "crawl")
-      tasks.push(taskPlan("onpage_crawl", "-", input, 20));
-    else
-      tasks.push(
-        taskPlan(
-          "onpage_instant",
-          "-",
-          { ...input, paths: config.paths ?? ["/"] },
-          (config.paths ?? ["/"]).length,
-        ),
-      );
-  }
-  if (config.scope === "full" || config.scope === "research") {
-    tasks.push(
-      taskPlan("labs_ranked", "-", input, 100),
-      taskPlan("keywords_for_site", "-", {
-        ...input,
-        keywords: config.keywords,
-      }),
-    );
-    // 네이버 검색량은 키워드 발견이 끝난 뒤 예약한다(lib/seo/metric-scheduling.ts) — 발견한 키워드가 조회 대상이라서.
-  }
+  const tasks: TaskPlan[] = plannedOperations(config, 0).map((o) =>
+    taskPlan(o.operation, o.itemKey, o.input, o.units),
+  );
   tasks.push(...(await rankPlans(tx, ownerId, config, plan)));
   return tasks;
 }

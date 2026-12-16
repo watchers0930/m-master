@@ -5,11 +5,12 @@
 import type { AdAccount, Prisma } from "@prisma/client";
 import { readTrackingCheck } from "./tracking/check";
 import { CONVERSION_CODES } from "./tracking/spec";
+import { verificationFor } from "./tracking/verify";
 import { prisma } from "@/lib/prisma";
 import { NaverAdsError, clientForAccount, type NaverAdsBudget, type NaverAdsClient, type NaverAdsClock } from "@/lib/external/naver-searchad";
 import { VisibilityError } from "@/lib/visibility/errors";
 import { adsAccountIdSchema, naverCampaignListSchema } from "@/schemas/ads";
-import type { AdAccountDTO, AdAccountStatus } from "@/types/ads";
+import type { AdAccountDTO, AdAccountStatus, TrackingVerification } from "@/types/ads";
 import { queueAlert } from "./alerts";
 import { AdsHttpError, unexpectedNaverResponse } from "./http";
 
@@ -23,12 +24,13 @@ export const STALE_CLAIM_MS = 10 * 60_000;
 export const DTO_SELECT = {
   id: true, naverCustomerId: true, label: true, keyLast4: true, status: true, dailyCapKrw: true, sharedBudgetKrw: true,
   maxBidKrw: true, sharedBudgetId: true, businessChannelId: true, lastVerifiedAt: true, createdAt: true, updatedAt: true,
-  wcsKey: true, conversionTypes: true, trackingCheck: true,
+  wcsKey: true, conversionTypes: true, trackingCheck: true, trackingBasisAt: true, statsSyncedAt: true,
 } satisfies Prisma.AdAccountSelect;
 type DtoRow = Prisma.AdAccountGetPayload<{ select: typeof DTO_SELECT }>;
 const STATUSES: readonly string[] = ["active", "invalid_key", "disconnecting", "disabled"];
 
-export function toAccountDTO(r: DtoRow, now: Date = new Date()): AdAccountDTO {
+/** verification: tracking/verify.ts 판정(목록은 verificationFor 일괄 1회로 만든 값을 넘긴다). */
+export function toAccountDTO(r: DtoRow, verification: TrackingVerification, now: Date = new Date()): AdAccountDTO {
   const status = (STATUSES.includes(r.status) ? r.status : "disabled") as AdAccountStatus;
   return {
     id: r.id, naverCustomerId: r.naverCustomerId, label: r.label, keyLast4: r.keyLast4, status,
@@ -42,6 +44,7 @@ export function toAccountDTO(r: DtoRow, now: Date = new Date()): AdAccountDTO {
       conversionTypes: Array.isArray(r.conversionTypes) ? r.conversionTypes.filter((c): c is string => typeof c === "string" && CONVERSION_CODES.includes(c)) : [],
       check: readTrackingCheck(r.trackingCheck),
     },
+    trackingVerification: verification,
   };
 }
 
@@ -58,14 +61,21 @@ export async function loadOwnedAccount(ownerId: string, accountId: unknown): Pro
 }
 
 export async function accountDTO(ownerId: string, id: string): Promise<AdAccountDTO> {
-  const row = await prisma.adAccount.findFirst({ where: { id, ownerId }, select: DTO_SELECT });
-  if (!row) throw notFound();
-  return toAccountDTO(row);
+  const [dto] = await dtosOf(ownerId, await prisma.adAccount.findMany({ where: { id, ownerId }, select: DTO_SELECT, take: 1 }));
+  if (!dto) throw notFound();
+  return dto;
 }
 
 export async function listAccountDTOs(ownerId: string, take: number): Promise<AdAccountDTO[]> {
-  const rows = await prisma.adAccount.findMany({ where: { ownerId }, select: DTO_SELECT, orderBy: { createdAt: "asc" }, take });
-  return rows.map((r) => toAccountDTO(r));
+  return dtosOf(ownerId, await prisma.adAccount.findMany({ where: { ownerId }, select: DTO_SELECT, orderBy: { createdAt: "asc" }, take }));
+}
+
+/** 행 N개 → DTO. 전환 추적 검증은 계정 수와 무관하게 쿼리 1회(verify.ts). */
+async function dtosOf(ownerId: string, rows: DtoRow[]): Promise<AdAccountDTO[]> {
+  if (rows.length === 0) return [];
+  const now = new Date();
+  const verifications = await verificationFor(ownerId, rows, now);
+  return rows.map((r) => toAccountDTO(r, verifications.get(r.id) as TrackingVerification, now));
 }
 
 /** 한 페이지 조회(새 키 검증용). 완전성이 필요한 곳은 listAllCampaigns. */

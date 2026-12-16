@@ -22,6 +22,9 @@ export const HEARTBEAT_TIMEOUT_MS = 3000;
 
 /** 이 이름의 숫자 필드는 그 수만큼 실패다(광고 심사·성과의 건너뛴 묶음 skippedBatches, 감시의 끄기 실패 pauseFailed). */
 const FAILURE_COUNT_KEYS = new Set(["failed", "skippedBatches", "pauseFailed"]);
+/** 최상위 객체 값 이름별로 추가로 실패로 세는 필드(이름이 겹치는 다른 크론의 errors를 잘못 세지 않게 범위를 좁힌다).
+ *  광고 심사 크론(ads-inspect)의 extensions.errors = 확장소재 그룹 조회 실패 수(lib/ads/extensions/sync.ts, minteq 설계 §3.6). */
+const NESTED_FAILURE_KEYS: Readonly<Record<string, readonly string[]>> = { extensions: ["errors"] };
 
 function failuresIn(record: Record<string, unknown>): number {
   let n = 0;
@@ -35,7 +38,7 @@ function failuresIn(record: Record<string, unknown>): number {
 /**
  * 작업 결과에서 내부 실패 수를 센다(HTTP 200이어도 안에서 실패할 수 있다 — codex HIGH). 크론들이 쓰는 표현:
  * failed(숫자·배열) · skippedBatches·pauseFailed(광고) · outcome='error'(광고) · error=true(SEO) · status='failed…'(예약 발행 failed_final 포함).
- * 최상위와, 최상위 배열 항목·객체 값(예: 감시 결과의 alerts.failed) 한 단계까지 본다.
+ * 최상위와, 최상위 배열 항목·객체 값(예: 감시 결과의 alerts.failed, 심사 크론의 extensions.errors) 한 단계까지 본다.
  */
 export function countFailures(result: unknown): number {
   if (!result || typeof result !== "object" || Array.isArray(result)) return 0;
@@ -44,7 +47,11 @@ export function countFailures(result: unknown): number {
   for (const [key, value] of Object.entries(top)) {
     if (FAILURE_COUNT_KEYS.has(key)) n += typeof value === "number" && value > 0 ? value : key === "failed" && Array.isArray(value) ? value.length : 0;
     else if (Array.isArray(value)) { for (const item of value) if (item && typeof item === "object" && !Array.isArray(item)) n += failuresIn(item as Record<string, unknown>); }
-    else if (value && typeof value === "object") n += failuresIn(value as Record<string, unknown>);
+    else if (value && typeof value === "object") {
+      const record = value as Record<string, unknown>;
+      n += failuresIn(record);
+      for (const extra of NESTED_FAILURE_KEYS[key] ?? []) { const v = record[extra]; if (typeof v === "number" && v > 0) n += v; }
+    }
   }
   return n;
 }

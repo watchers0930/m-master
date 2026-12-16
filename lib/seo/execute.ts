@@ -28,6 +28,8 @@ import {
 } from "./adapters/types";
 import { publicHost } from "./input";
 import { executeNaverVolume } from "./naver-volume";
+import { executeDirectCheck } from "./direct/run";
+import { DIRECT_OPERATION } from "./direct/types";
 function normalize(
   task: SeoTask,
   response: VendorEnvelope,
@@ -55,6 +57,11 @@ export async function executeTask(
     // Vendors attach IDs to rejected tasks too; only an accepted status proves a (paid) submission.
     accepted = !!task.vendorTaskId;
   try {
+    // SEO 직접 확인(무료)은 공급자 저장본 형식이 아니다 — 저장본 재사용(checkpointSchema)보다 먼저 분기한다. 트랜잭션 밖에서 실행.
+    if (task.operation === DIRECT_OPERATION) {
+      await executeDirectCheck(task, task.frozenInput as unknown as FrozenInput);
+      return;
+    }
     const stored = await savedCheckpoint(task);
     if (stored) {
       await beginExecution(task);

@@ -1,10 +1,19 @@
 // app/(dashboard)/seo-audit/components/AuditHistory.tsx
 // 진단 이력 — 같은 기준(market·scope·scoreVersion)으로 과거 실행을 비교(설계 §8).
 // 행 선택 시 상단 상세(점수·체크리스트)로 불러오도록 onSelect 로 auditId 를 올린다.
+// 점수 표시는 scoreView 단일 출처(판정률 90% 미만 숫자 비노출). 최신 진단과 점수 기준(v1↔v2)이 다르면 '비교 불가'(minteq 설계 §2.2).
 'use client';
 
 import type { SeoAuditDTO } from '@/types/seo';
-import { AUDIT_STATUS_META, SCOPE_LABELS, formatDateTime, formatPercent } from '../constants';
+import { AUDIT_STATUS_META, SCOPE_LABELS, auditScoreView, formatDateTime, formatPercent, insufficientText, toScoreVersion } from '../constants';
+
+const hasTechnical = (a: SeoAuditDTO) => a.technicalScore !== null || a.coverage !== null;
+
+function scoreText(a: SeoAuditDTO): string {
+  const v = auditScoreView(a);
+  if (v.kind === 'score') return `${v.score}점 · 판정률 ${formatPercent(v.coverage)}`;
+  return hasTechnical(a) ? insufficientText(v.coverage) : '점수 없음';
+}
 
 interface Props {
   audits: SeoAuditDTO[];
@@ -19,6 +28,8 @@ interface Props {
 }
 
 export function AuditHistory({ audits, loading, error, hasMore, fetchingMore, activeId, onSelect, onLoadMore, onRetry }: Props) {
+  // 이력은 최신순 — 기술 점수가 있는 가장 최근 진단의 점수 기준을 비교 기준으로 삼는다(키워드·순위 전용 진단은 제외).
+  const latestVersion = toScoreVersion(audits.find(hasTechnical)?.scoreVersion);
   return (
     <div className="card">
       <div className="card-head">
@@ -49,6 +60,7 @@ export function AuditHistory({ audits, loading, error, hasMore, fetchingMore, ac
           {audits.map((a) => {
             const meta = AUDIT_STATUS_META[a.status];
             const isActive = a.id === activeId;
+            const versionChanged = hasTechnical(a) && toScoreVersion(a.scoreVersion) !== latestVersion;
             return (
               <button
                 key={a.id}
@@ -63,10 +75,12 @@ export function AuditHistory({ audits, loading, error, hasMore, fetchingMore, ac
                 <span style={{ fontSize: 12, fontWeight: 700, color: meta.color, background: meta.bg, borderRadius: 5, padding: '2px 7px', flexShrink: 0 }}>{meta.label}</span>
                 <span style={{ fontSize: 11.5, color: 'var(--text)', fontWeight: 600, flexShrink: 0 }}>{SCOPE_LABELS[a.scope]}</span>
                 <span style={{ fontSize: 12, color: 'var(--sub)' }}>{formatDateTime(a.createdAt)}</span>
-                <span style={{ marginLeft: 'auto', fontSize: 11, color: 'var(--sub)', flexShrink: 0 }}>
-                  {a.technicalScore !== null ? `${a.technicalScore}점` : '점수 없음'}
-                  {a.coverage !== null && ` · 커버 ${formatPercent(a.coverage)}`}
-                </span>
+                {versionChanged && (
+                  <span title="점수 기준이 달라 최신 진단과 점수를 비교할 수 없습니다" style={{ fontSize: 11, color: 'var(--sub)', background: 'var(--n100)', borderRadius: 4, padding: '1px 6px', flexShrink: 0 }}>
+                    기준 {toScoreVersion(a.scoreVersion)} · 비교 불가
+                  </span>
+                )}
+                <span style={{ marginLeft: 'auto', fontSize: 11, color: 'var(--sub)', flexShrink: 0 }}>{scoreText(a)}</span>
               </button>
             );
           })}

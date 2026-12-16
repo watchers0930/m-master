@@ -19,7 +19,7 @@ import { TechnicalChecklist } from './components/TechnicalChecklist';
 import { KeywordOpportunities } from './components/KeywordOpportunities';
 import { KeywordRankingTable } from './components/KeywordRankingTable';
 import { AuditHistory } from './components/AuditHistory';
-import { DEFAULT_MARKET, formatPercent } from './constants';
+import { DEFAULT_MARKET, auditScoreView, formatPercent, insufficientText } from './constants';
 import { SeoApiError } from './api';
 import { useDomains } from './hooks/use-domains';
 import { useAuditHistory, useAuditDetail } from './hooks/use-seo-audit';
@@ -124,6 +124,13 @@ function SeoAuditContent() {
   // KPI 요약 — 로드된 목록 부분집계임을 라벨/서브로 명시(지적 11). 전체 집계를 위해 모든 페이지를 강제 로드하지 않는다.
   const opportunityCount = useMemo(() => keywords.filter((k) => k.isOpportunity).length, [keywords]);
   const loadedSuffix = (more: boolean) => (more ? '+' : '');
+  // 기술 점수 KPI — 표시 판정은 scoreView 단일 출처(판정률 90% 미만이면 숫자 비노출, minteq 설계 §4.3)
+  const scoreKpi = useMemo(() => {
+    if (!activeAudit) return { value: '—', sub: '기술 점수 없는 진단' };
+    const v = auditScoreView(activeAudit);
+    if (v.kind === 'score') return { value: `${v.score}`, sub: `판정률 ${formatPercent(v.coverage)}` };
+    return { value: '—', sub: activeAudit.technicalScore === null && activeAudit.coverage === null ? '기술 점수 없는 진단' : insufficientText(v.coverage) };
+  }, [activeAudit]);
 
   // 등록 성공 → 목록 갱신 후 새 도메인 선택
   const handleCreatedDomain = (d: typeof domains[number]) => {
@@ -149,7 +156,7 @@ function SeoAuditContent() {
         <>
           {/* KPI 요약 (로드분 기준·선택 진단 기준) */}
           <div className="kpi-row" style={{ gridTemplateColumns: 'repeat(4, 1fr)' }}>
-            <Kpi label="기술 점수 (선택 진단)" value={activeAudit?.technicalScore != null ? `${activeAudit.technicalScore}` : '—'} sub={activeAudit?.coverage != null ? `커버 ${formatPercent(activeAudit.coverage)}` : '기술 점수 없는 진단'} />
+            <Kpi label="기술 점수 (선택 진단)" value={scoreKpi.value} sub={scoreKpi.sub} />
             <Kpi label="저장 키워드 (로드분)" value={`${keywords.length}${loadedSuffix(!!keywordsQuery.hasNextPage)}개`} />
             <Kpi label="기회 키워드 (로드분)" value={`${opportunityCount}${loadedSuffix(!!keywordsQuery.hasNextPage)}개`} />
             <Kpi label="순위 스냅샷 (로드분)" value={`${rankings.length}${loadedSuffix(!!rankingsQuery.hasNextPage)}건`} sub="최근 30일" />

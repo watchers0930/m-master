@@ -117,6 +117,8 @@ export interface FrozenInput {
   reservedKeywordId?: string;
   paths?: string[];
   keywords?: string[];
+  /** seo_direct: 직접 확인 대상 URL(최대 20개). */
+  urls?: string[];
 }
 export const object = (v: unknown): Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v)

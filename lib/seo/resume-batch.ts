@@ -72,6 +72,11 @@ export async function resumeBatch(input: { limit: number; passes: number }) {
           { frozenConfig: { path: ["metricScheduling"], equals: "waiting" } },
           { tasks: { none: { operation: { in: ["labs_ranked", "keywords_for_site"] }, status: { in: [...ACTIVE] } } } },
         ] },
+        // onpage 는 끝났는데 무료 직접 확인 예약이 끊긴 감사(예약은 외부 I/O·과금 없음).
+        { AND: [
+          { frozenConfig: { path: ["directCheck"], equals: "waiting" } },
+          { tasks: { none: { operation: { in: ["onpage_instant", "onpage_crawl"] }, status: { in: [...ACTIVE] } } } },
+        ] },
         // 수거할 제출 태스크가 있는 감사.
         { tasks: { some: eligibleTask } },
         // 활성 태스크가 전혀 없어 마감(synthesize)만 남은 고아 감사.

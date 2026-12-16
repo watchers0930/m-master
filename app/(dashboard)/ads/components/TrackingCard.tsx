@@ -5,12 +5,12 @@
 
 import { useMemo, useState } from 'react';
 import { errorView } from '@/lib/api/ads-format';
-import { TRACKING_LABEL, isTrackingTrusted } from '@/lib/ads/tracking/check';
 import { buildInstallSnippets } from '@/lib/ads/tracking/snippet';
 import { CONVERSION_TYPES, MAX_CONVERSION_TYPES, WCS_KEY_RE } from '@/lib/ads/tracking/spec';
 import { useConversionTracking } from '@/hooks/useConversionTracking';
 import type { AdAccountDTO } from '@/types/ads';
 import { Card, Notice, info, subText } from './ui';
+import { trackingStatusLabel, verificationDetail } from '../tracking-view';
 
 const MAIN = CONVERSION_TYPES.filter((t) => t.reported && !t.code.startsWith('custom'));
 const OTHER = CONVERSION_TYPES.filter((t) => !MAIN.includes(t));
@@ -51,9 +51,10 @@ export function TrackingCard({ account }: { account: AdAccountDTO }) {
     check.mutate(undefined, { onError: (e) => setNotice({ text: errorView(e).message, ok: false }) });
   };
   const status = saved.check?.status ?? (saved.wcsKey ? null : 'not_configured');
-  const trusted = isTrackingTrusted(saved.check);
+  // 설치(사이트 HTML)와 검증(네이버 집계 전환)을 구분한다 — 판정은 isTrackingTrusted 단일 출처(minteq 설계 §2.2).
+  const verification = account.trackingVerification;
+  const { text: statusText, trusted } = trackingStatusLabel(saved.check, verification, !!saved.wcsKey);
   const statusColor = trusted ? 'var(--green-700)' : 'var(--amber-700)';
-  const statusText = !status ? '아직 확인 안 함' : status === 'installed' && !trusted ? '설치됨(확인이 오래됨 — 다시 확인하세요)' : TRACKING_LABEL[status];
 
   return (
     <Card title="전환 추적(네이버 광고)" right={<span style={{ fontSize: 12, fontWeight: 700, color: statusColor }}>{statusText}</span>}>
@@ -62,6 +63,7 @@ export function TrackingCard({ account }: { account: AdAccountDTO }) {
         {saved.check && <> 마지막 확인 {new Date(saved.check.checkedAt).toLocaleString('ko-KR')}{saved.check.url ? ` · ${saved.check.url}` : ''}</>}
         {saved.check?.status === 'mismatch' && <> · 페이지에서 찾은 키: {saved.check.foundKeys.join(', ')}</>}
       </div>
+      {saved.wcsKey && <div style={subText}>네이버 집계 검증: {verificationDetail(verification)}</div>}
       <label style={{ display: 'grid', gap: 6 }}>
         <span style={{ fontSize: 13, fontWeight: 600 }}>공통키</span>
         <input className="form-field" value={wcsKey} onChange={(e) => setWcsKey(e.target.value)} placeholder="s_xxxxxxxxxxxx" autoComplete="off" spellCheck={false} />

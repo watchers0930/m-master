@@ -169,3 +169,28 @@ export async function getReaudit(): Promise<{ days: ReauditDays }> {
 export async function setReaudit(days: ReauditDays): Promise<{ days: ReauditDays }> {
   return request<{ days: ReauditDays }>('/api/seo/reaudit', jsonInit('PUT', { days }));
 }
+
+// ── 정기 재진단 견적 (GET /api/seo/reaudit/quote) — 읽기 전용, 무과금 (minteq 설계 §3.5) ──
+// 금액은 서버가 검증된 단가로만 계산한다. 단가가 없거나 오래됐으면 cost_unknown·estimateKrw null(추정치를 만들지 않음).
+export type ReauditQuoteStatus = 'ok' | 'no_base_audit' | 'cost_unknown';
+export interface ReauditQuoteDomain {
+  domainId: string;
+  host: string;
+  baseAuditId: string | null;
+  status: ReauditQuoteStatus;
+  estimateKrw: number | null;
+  basis: { operation: string; units: number; krw: number }[];
+  excluded: string[];
+  unknownReason: string | null;
+}
+export interface ReauditQuote {
+  quotedAt: string;
+  days: ReauditDays;
+  planLimits: { seoAuditsPerMonth: number; monthlyBudgetKrw: number };
+  domains: ReauditQuoteDomain[];
+  total: { estimateKrw: number | null; complete: boolean; note: string };
+  truncated: boolean;
+}
+export async function getReauditQuote(): Promise<ReauditQuote> {
+  return request<ReauditQuote>('/api/seo/reaudit/quote');
+}

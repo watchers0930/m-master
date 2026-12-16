@@ -30,6 +30,26 @@ export type AdAccountDTO = {
   disconnectStuck: boolean;
   /** 네이버 전환 추적(4.5단계): 공통키·측정할 전환 유형·마지막 설치 확인 결과 */
   tracking: { wcsKey: string | null; conversionTypes: string[]; check: TrackingCheck | null };
+  /** 네이버 집계(ccnt)로 본 전환 추적 검증(minteq 설계 §2.2) — 판정은 lib/ads/tracking/verify.ts 한 곳 */
+  trackingVerification: TrackingVerification;
+};
+
+// ── 전환 추적 검증(minteq 설계 §2.2 정본). 설치(사이트 HTML)와 검증(네이버 집계 전환)은 다르다 ──
+export type TrackingVerificationState = "verified" | "unverified" | "unknown";
+export type TrackingVerification = {
+  /** verified: 기준 이후 기간 안 계정 ccnt > 0 관측 · unverified: 기준 이후 성과 동기화 성공 + 기간 안 ccnt 0(설치 실패를 뜻하지 않음)
+   *  · unknown: 기준 없음 | 기간 안 성과 동기화 없음 | 계정 비활성 */
+  state: TrackingVerificationState;
+  /** TRACKING_VERIFY_WINDOW_DAYS(30, 설계 §9 D4) */
+  windowDays: number;
+  /** tracking_basis_at(ISO). null = 기준 없음 → unknown */
+  basisAt: string | null;
+  /** ccnt > 0인 최신 날짜(YYYY-MM-DD, KST) — 기준 이후·기간 안에서만 */
+  lastConversionDate: string | null;
+  /** stats_synced_at(ISO) */
+  statsSyncedAt: string | null;
+  /** 계정 집계이며 특정 페이지·이벤트 검증이 아님 */
+  scope: "account";
 };
 
 export type AdChannelDTO = {

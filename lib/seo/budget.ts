@@ -43,6 +43,7 @@ export function estimate(operation: string, units = 1): number {
 }
 export function supported(operation: string, market: string) {
   if (operation === "naver_volume") return market === "ko-KR";
+  if (operation === "seo_direct") return true; // 무료 직접 확인 — 공급사 단가·시장 지원과 무관
   try {
     const c = JSON.parse(process.env.SEO_VERIFIED_PRICING_JSON ?? "{}");
     return (

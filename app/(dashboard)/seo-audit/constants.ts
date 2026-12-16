@@ -11,7 +11,13 @@ import type {
   CheckStatus,
   RankStatus,
   RankSource,
+  CheckSource,
+  DirectReason,
+  ScoreVersion,
+  ScoreView,
+  SeoAuditDTO,
 } from '@/types/seo';
+import { scoreView } from '@/lib/seo/score-view';
 
 /** 기본 시장 (lib/market 이 최종 소유 → UI 는 로컬 기본값만 사용) */
 export const DEFAULT_MARKET: Market = 'ko-KR';
@@ -95,8 +101,42 @@ export const OPERATION_LABELS: Record<string, string> = {
   serp_naver: '네이버 순위',
 };
 
-/** 커버리지 임계값 (설계 §4.3: 0.7 미만 → '참고 점수' 배지) */
-export const COVERAGE_WARN = 0.7;
+/** 판정 출처 (minteq 설계 §2.2) */
+export const CHECK_SOURCE_LABELS: Record<CheckSource, string> = {
+  direct: '직접 확인',
+  provider: '공급자',
+};
+
+/** 직접 확인 unknown·fail 사유 → 사용자 문구 (minteq 설계 §2.2 DirectReason, 매핑은 프론트 소유) */
+export const DIRECT_REASON_LABELS: Record<DirectReason, string> = {
+  blocked_address: '접근이 허용되지 않은 주소',
+  cross_host_redirect: '다른 호스트로 이동',
+  too_many_redirects: '리디렉션이 너무 많음',
+  timeout: '응답 시간 초과',
+  deadline: '진단 시간 안에 확인하지 못함',
+  too_large: '응답이 너무 큼',
+  read_failed: '응답을 읽지 못함',
+  http_5xx: '서버 오류(5xx)',
+  unparseable: '해석할 수 없는 형식',
+  not_html: 'HTML 문서가 아님',
+  partial: '일부만 확인됨',
+  not_checked: '확인하지 않음',
+};
+
+/** DTO 의 scoreVersion(string) → 계약 리터럴. 'v2' 외에는 과거 기준(v1)으로 본다. */
+export function toScoreVersion(v: string | null | undefined): ScoreVersion {
+  return v === 'v2' ? 'v2' : 'v1';
+}
+
+/** 진단 1건의 점수 표시 판정 — 판정 기준(판정률 90%)은 lib/seo/score-view.ts 단일 출처(minteq 설계 §4.3). */
+export function auditScoreView(a: Pick<SeoAuditDTO, 'technicalScore' | 'coverage' | 'scoreVersion'>): ScoreView {
+  return scoreView(a.technicalScore, a.coverage, toScoreVersion(a.scoreVersion));
+}
+
+/** 판정 부족 문구 — 점수 숫자는 보이지 않는다. */
+export function insufficientText(coverage: number | null): string {
+  return coverage === null ? '판정 부족' : `판정 부족 (판정률 ${formatPercent(coverage)})`;
+}
 
 /** 비율(0~1 또는 null) → 표시 문자열. null 은 '—'(0% 아님). */
 export function formatPercent(rate: number | null | undefined): string {

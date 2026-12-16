@@ -12,10 +12,12 @@ import { prisma } from "@/lib/prisma";
 import { adsAccountIdSchema } from "@/schemas/ads";
 import type {
   AdCampaignPerfDTO, AdDailyPerfDTO, AdGuardSnapshotDTO, AdMirrorBaseDTO, AdOverviewDTO, AdPerfTotals, AdSafetyAlertDTO, AdSafetyAlertType,
+  TrackingVerification,
 } from "@/types/ads";
 import { assertAdsOwner } from "./access";
 import { DTO_SELECT, notFound, toAccountDTO } from "./account-core";
 import { kstDate } from "./alerts";
+import { verificationFor } from "./tracking/verify";
 
 export const OVERVIEW_LIMITS = { campaigns: 200, groups: 500, keywords: 1000, ads: 500 } as const;
 export const SAFETY_ALERT_TYPES: readonly AdSafetyAlertType[] = ["ads.pause_failed", "ads.guard_blind", "ads.cap_100", "ads.drift", "ads.inspect_denied"];
@@ -117,7 +119,8 @@ export async function getOverview(ownerId: string, accountId: string, now: Date 
   const scope = { where: { adAccountId: row.id, ownerId } };
   const order = [{ name: "asc" }, { id: "asc" }] satisfies Prisma.AdCampaignOrderByWithRelationInput[];
   const L = OVERVIEW_LIMITS;
-  const [alertRows, campaigns, groups, keywords, ads] = await Promise.all([
+  const [verifications, alertRows, campaigns, groups, keywords, ads] = await Promise.all([
+    verificationFor(ownerId, [row], now), // 계정 DTO와 같은 판정(verify.ts) — 다른 조회와 함께
     prisma.adAlert.findMany({
       where: { adAccountId: row.id, ownerId, type: { in: [...SAFETY_ALERT_TYPES] }, createdAt: { gte: new Date(now.getTime() - ALERT_WINDOW_MS) } },
       select: { type: true, createdAt: true, sentAt: true, payload: true }, orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: OVERVIEW_ALERT_LIMIT,
@@ -141,7 +144,7 @@ export async function getOverview(ownerId: string, accountId: string, now: Date 
   });
 
   return {
-    account: toAccountDTO(row, now),
+    account: toAccountDTO(row, verifications.get(row.id) as TrackingVerification, now),
     snapshot: snapshotOf(row, now),
     alerts,
     campaigns: c.rows.map(mirror),

@@ -4,6 +4,7 @@
 //   같은 (소유자, 고객ID)는 한 행(@@unique) — 해제(disabled)된 행도 재연결 시 같은 행을 재활성한다.
 // - 불변식(앱 코드 강제, Prisma가 CHECK를 못 표현): status !== 'disabled' ⇒ 두 키 non-null. 키를 지우는 곳은 disconnect.ts 한 곳뿐이다.
 // - 새 키 거부(연결·교체)는 400 ads_key_rejected이고 저장 계정 상태를 바꾸지 않는다. 저장 계정 키 무효는 account-core.markInvalidKey.
+// - 전환 추적 검증 기준 시각(tracking_basis_at, tracking/verify.ts): 연결·재연결, 키 교체, 비즈채널 변경 때 같은 갱신(CAS) 안에서 now.
 import { assertCredentialWritable } from "@/lib/credentials/anchor";
 import { sealForStorage } from "@/lib/credentials/seal";
 import { NaverAdsClient, NaverAdsError, adCredentialContext } from "@/lib/external/naver-searchad";
@@ -79,7 +80,7 @@ export async function connectAccount(ownerId: string, input: AdsConnectInput, de
   const sealed = await sealKeys(ownerId, data.customerId, data);
   // 상한은 코드 상수로 명시한다(DB 기본값 100000에 기대지 않음 — 대장 결정 2026-11-11 하루 1만 원). 재연결(update)도 같은 값으로 덮는다
   const verified = {
-    ...sealed, status: "active", disconnectFromStatus: null, lastVerifiedAt: new Date(), label: data.label,
+    ...sealed, status: "active", disconnectFromStatus: null, lastVerifiedAt: new Date(), trackingBasisAt: new Date(), label: data.label,
     dailyCapKrw: DAILY_CAP_CEILING_KRW, sharedBudgetKrw: DAILY_CAP_CEILING_KRW,
   };
   const row = await prisma.adAccount.upsert({
@@ -103,7 +104,7 @@ export async function replaceKeys(ownerId: string, accountId: string, input: Ads
   const sealed = await sealKeys(row.ownerId, row.naverCustomerId, keys);
   const { count } = await prisma.adAccount.updateMany({
     where: { id: row.id, ownerId, status: { in: ["active", "invalid_key"] } }, // 그 사이 해제됐으면 되살리지 않는다
-    data: { ...sealed, status: "active", lastVerifiedAt: new Date() },
+    data: { ...sealed, status: "active", lastVerifiedAt: new Date(), trackingBasisAt: new Date() },
   });
   if (count === 0) throw notConnected();
   return accountDTO(ownerId, row.id);
@@ -128,7 +129,7 @@ export async function selectChannel(ownerId: string, accountId: string, channelI
   const { count } = await prisma.adAccount.updateMany({
     // 읽은 채널 그대로일 때만 — 그사이 다른 요청이 채널을 바꿨으면 '안 바뀜'으로 잘못 보고 옛 결과를 남기지 않게(codex 5차 MED)
     where: { id: row.id, ownerId, status: "active", businessChannelId: row.businessChannelId },
-    data: { businessChannelId: id, ...(row.businessChannelId !== id ? { trackingCheck: Prisma.DbNull } : {}) },
+    data: { businessChannelId: id, ...(row.businessChannelId !== id ? { trackingCheck: Prisma.DbNull, trackingBasisAt: new Date() } : {}) },
   });
   if (count === 0) {
     // 같은 채널을 연달아 누른 경우(두 번째 요청이 옛 값으로 조건 불일치)는 이미 원하는 상태라 성공으로 본다(독립 검토 LOW).

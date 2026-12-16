@@ -15,6 +15,26 @@ export type RankStatus =
   | "pending";
 export type RankSource = "serp" | "labs";
 
+export type CheckSource = "direct" | "provider";
+export type DirectReason = "blocked_address" | "cross_host_redirect" | "too_many_redirects" | "timeout" | "deadline" | "too_large" | "read_failed" | "http_5xx" | "unparseable" | "not_html" | "partial" | "not_checked";
+export interface CheckObservation {
+  source: CheckSource;
+  status: CheckStatus;
+  url: string | null;
+  observedAt: string | null;
+  httpStatus: number | null;
+  reason: DirectReason | null;
+  detail: Record<string, string | number | boolean | null>;
+}
+export type ScoreVersion = "v1" | "v2";
+export type ScoreView =
+  | { kind: "score"; score: number; coverage: number; version: ScoreVersion }
+  | { kind: "insufficient"; coverage: number | null; version: ScoreVersion };
+export interface ScoreComparability {
+  comparable: boolean;
+  reasons: ("version_changed" | "scope_changed" | "pages_changed" | "insufficient")[];
+}
+
 export interface SeoCheckResult {
   key: string; // 체크 식별자(§4.2 15개)
   label: string;
@@ -26,6 +46,12 @@ export interface SeoCheckResult {
   affectedUrls: string[]; // 최대 20개
   recommendation: string | null;
   subFindings?: { label: string; status: CheckStatus }[]; // 다중기준 하위 근거
+  source?: CheckSource;
+  observations?: CheckObservation[];
+  conflict?: boolean;
+  unknownSamples?: number;
+  sample?: { checked: number; failed: number; unknown: number; limit: number };
+  note?: string;
 }
 
 export interface SeoAuditDTO {
@@ -98,4 +124,26 @@ export interface SeoRankingDTO {
 export interface Paginated<T> {
   items: T[];
   nextCursor: string | null;
+}
+
+// 정기 재진단 1회 예상 비용(GET /api/seo/reaudit/quote, minteq 설계 §3.5). 읽기 전용 — 금액은 검증된 단가(estimate)로만 계산한다.
+export type ReauditQuoteStatus = "ok" | "no_base_audit" | "cost_unknown";
+export interface ReauditQuoteBasis { operation: string; units: number; krw: number }
+export interface ReauditQuoteDomainDTO {
+  domainId: string;
+  host: string;
+  baseAuditId: string | null;
+  status: ReauditQuoteStatus;
+  estimateKrw: number | null; // ok일 때만 숫자. 미확인을 0으로 쓰지 않는다
+  basis: ReauditQuoteBasis[];
+  excluded: string[];
+  unknownReason: string | null;
+}
+export interface ReauditQuoteDTO {
+  quotedAt: string;
+  days: 7 | 14 | 30 | null;
+  planLimits: { seoAuditsPerMonth: number; monthlyBudgetKrw: number };
+  domains: ReauditQuoteDomainDTO[];
+  total: { estimateKrw: number | null; complete: boolean; note: string };
+  truncated: boolean;
 }

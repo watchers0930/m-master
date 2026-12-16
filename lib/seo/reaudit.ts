@@ -11,9 +11,9 @@ import type { AuditScope, SeoEngine } from "@/types/seo";
 
 import { REAUDIT_DAYS, isReauditOn, type ReauditDays } from "./reaudit-days";
 export { REAUDIT_DAYS, type ReauditDays };
-const TEMPLATE_SCOPES: AuditScope[] = ["full", "research"];
+export const TEMPLATE_SCOPES: AuditScope[] = ["full", "research"];
 /** 기준이 될 수 있는 진단 상태 — 실패한 진단 설정으로 유료 재진단을 시작하지 않는다(codex 5차 MED). */
-const TEMPLATE_STATUSES = ["completed", "partial"];
+export const TEMPLATE_STATUSES = ["completed", "partial"];
 const OWNER_PAGE = 500;
 const DOMAIN_SCAN_LIMIT = 500;
 const ADVANCE_LIMIT = 10;

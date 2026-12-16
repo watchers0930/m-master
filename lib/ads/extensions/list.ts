@@ -1,5 +1,6 @@
 // lib/ads/extensions/list.ts — 광고그룹의 확장소재 현황(네이버 목록 1회 조회 — 대장이 직접 만든 것·이미지형 포함). 네이버 쓰기 없음.
-// MINTEQ 미러(ad_extensions created)에 있는 것은 mine=true, 그 검수 상태·켜짐은 읽은 값으로 갱신한다(동기화 쓰기).
+// MINTEQ 미러(ad_extensions created)에 있는 것은 mine=true, 그 검수 상태·켜짐은 읽은 값으로 갱신한다(동기화 쓰기 —
+// sync.ts applyExtensionSnapshot 조건부 writer: 크론이 더 늦게 읽은 값을 먼저 썼으면 이 결과는 덮지 않는다). 새 반려는 크론과 같은 알림 1건.
 import type { AdExtensionDTO, AdExtensionPendingDTO, AdGroupExtensionsDTO } from "@/types/ads";
 import { prisma } from "@/lib/prisma";
 import { EXTENSION_TYPES, IMAGE_EXTENSION_TYPES, type AnyExtensionType, type NaverAdExtension } from "@/schemas/ads-extension";
@@ -7,6 +8,7 @@ import { notFound, withAccountClient, type AdsDeps } from "../account-core";
 import { AdsHttpError } from "../http";
 import { listNaverExtensions, loadOwnedGroup, newPowerLinkImage, STALE_EXTENSION_CLAIM_MS } from "./apply";
 import { sameContent } from "./rules";
+import { alertDeniedExtensions, applyExtensionSnapshot } from "./sync";
 
 const TYPE_LABEL: Readonly<Record<string, string>> = {
   HEADLINE: "추가제목", DESCRIPTION: "홍보문구", SUB_LINKS: "서브링크", POWER_LINK_IMAGE: "파워링크 이미지", IMAGE_SUB_LINKS: "이미지형 서브링크",
@@ -26,15 +28,18 @@ export function summarize(e: Pick<NaverAdExtension, "type" | "adExtension">): st
 
 export async function groupExtensions(ownerId: string, groupId: string, deps: AdsDeps = {}): Promise<AdGroupExtensionsDTO> {
   const { group, account } = await loadOwnedGroup(ownerId, groupId);
+  const clock = deps.now ?? (() => new Date());
+  const fetchedAt = clock(); // 네이버 응답을 받기 직전 — 조건부 writer의 기준(이보다 늦게 읽은 결과가 이미 쓰였으면 건너뛴다)
   const naver = (await withAccountClient(account, deps, (client) => listNaverExtensions(client, group.naverId)))
     .filter((e) => e.delFlag !== true && e.status !== "DELETED");
   const rows = await prisma.adExtension.findMany({ where: { adAccountId: account.id, parentNaverId: group.naverId }, select: { id: true, naverId: true, status: true, type: true, claimedAt: true } });
   const mine = rows.filter((r) => r.status === "created");
   const byNaverId = new Map(mine.map((m) => [m.naverId, m.id]));
-  const now = (deps.now ?? (() => new Date()))();
-  await Promise.all(naver.filter((e) => byNaverId.has(e.nccAdExtensionId)).map((e) => prisma.adExtension.update({
-    where: { id: byNaverId.get(e.nccAdExtensionId) as string }, data: { inspectStatus: e.inspectStatus ?? null, userLock: e.userLock ?? null, lastSyncedAt: now },
-  })));
+  const now = clock();
+  const snapshot = naver.filter((e) => byNaverId.has(e.nccAdExtensionId))
+    .map((e) => ({ naverId: e.nccAdExtensionId, inspectStatus: e.inspectStatus ?? null, userLock: e.userLock ?? null }));
+  const { denied } = await applyExtensionSnapshot(account.id, snapshot, fetchedAt, { writeUserLock: true });
+  await alertDeniedExtensions(account.id, denied, now);
   const extensions: AdExtensionDTO[] = naver.map((e) => ({
     naverId: e.nccAdExtensionId, type: e.type, mine: byNaverId.has(e.nccAdExtensionId), summary: summarize(e), inspectStatus: e.inspectStatus ?? null, status: e.status ?? null,
   }));

@@ -2,19 +2,26 @@
 // - '노출 가능' = 켜진 캠페인 → 그 아래 켜진 그룹 → 그 그룹의 켜지고 심사 통과한 키워드와 소재가 함께 있는 경로가 하나라도 있을 때
 //   (항목별 개수만 보면 서로 다른 그룹의 키워드·소재로 '노출 가능' 오판 — codex MED). 2026-11-26 캠페인만 켜져 노출 0이던 사례가 출발점.
 // - 확장소재 있는 그룹 수(MINTEQ 등록분, ad_extensions)도 한 줄로 보인다(판정 단계는 바꾸지 않는다).
-// - 전환 추적(4.5단계): 설치 확인 상태 한 줄, 노출 중인데 미확인이거나 최근 7일 전환 0이면 주의.
+// - 전환 추적(4.5단계 + minteq 설계 §4.4): 설치·검증 상태 한 줄. 판정은 lib/ads/tracking/verify.ts 한 곳(계정 전체 1회 일괄 조회 —
+//   화면·실행 경고와 같은 결과). 노출 중인데 '미검증'(기간 안 전환 0)과 'unknown'(기준·동기화 없음)은 둘 다 주의이고 문구를 구분한다.
+//   계정 집계이며 특정 페이지·이벤트 검증이 아니다.
 // - 심사 동기화·성과 수집 크론의 생존은 checks/crons.ts가 본다(여기서는 성과 행이 없으면 '0'이 아니라 '기록 없음').
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { kstDate, MAX_ATTEMPTS } from "@/lib/ads/alerts";
 import { ago, krw, type CheckContext, type CheckResult } from "../types";
-import { isTrackingTrusted, readTrackingCheck, TRACKING_LABEL } from "@/lib/ads/tracking/check";
+import { isTrackingTrusted, readTrackingCheck, trackingStatusText, TRACKING_LABEL } from "@/lib/ads/tracking/check";
+import { TRACKING_VERIFY_WINDOW_DAYS, verificationForAccounts } from "@/lib/ads/tracking/verify";
+import type { TrackingVerification } from "@/types/ads";
 
 export const GUARD_STALE_MINUTES = 90; // 감시는 30분마다 — 3회 연속 빠지면 이상
 export const BIZMONEY_WARN_KRW = 10000;
 export const MAX_ACCOUNTS = 100;
 
-type Account = { id: string; label: string; status: string; last_guard_at: Date | null; last_bizmoney_krw: number | null; wcs_key: string | null; tracking_check: unknown };
+type Account = {
+  id: string; owner_id: string; label: string; status: string; last_guard_at: Date | null; last_bizmoney_krw: number | null; wcs_key: string | null; tracking_check: unknown;
+  tracking_basis_at: Date | null; stats_synced_at: Date | null;
+};
 type State = {
   c_on: number; c_total: number; g_on: number; g_total: number; k_on: number; k_total: number; r_on: number; r_total: number; serving: boolean;
   g_ext: number;
@@ -27,8 +34,11 @@ export async function checkAds({ now }: CheckContext, db: Pick<Prisma.Transactio
   if (!total) return { ...base, level: "info", summary: "연결된 광고 계정이 없습니다.", lines: [] };
   // 감시가 가장 오래 안 돈 계정부터(멈춘 계정이 상한 밖으로 밀리지 않게).
   const accounts = await db.$queryRaw<Account[]>`
-    SELECT id, label, status, last_guard_at, last_bizmoney_krw, wcs_key, tracking_check FROM ad_accounts
+    SELECT id, owner_id, label, status, last_guard_at, last_bizmoney_krw, wcs_key, tracking_check, tracking_basis_at, stats_synced_at FROM ad_accounts
     ORDER BY last_guard_at ASC NULLS FIRST, id LIMIT ${MAX_ACCOUNTS}`;
+  // 전환 집계 검증: 계정 수와 무관하게 쿼리 1회, (소유자, 계정) 쌍으로 거른다.
+  const verifications = await verificationForAccounts(
+    accounts.map((a) => ({ id: a.id, ownerId: a.owner_id, status: a.status, trackingBasisAt: a.tracking_basis_at, statsSyncedAt: a.stats_synced_at })), now, db);
   const yesterday = kstDate(new Date(now.getTime() - 864e5));
   let level = "ok" as CheckResult["level"];
   const raise = (to: CheckResult["level"]) => { if (to === "error" || (to === "warn" && level === "ok")) level = to; };
@@ -83,18 +93,17 @@ export async function checkAds({ now }: CheckContext, db: Pick<Prisma.Transactio
     } else {
       lines.push(`${head} 어제(${yesterday}) 노출 ${p.imp} · 클릭 ${p.clk} · 지출 ${krw(p.cost)} · 전환 ${p.ccnt}`);
     }
-    // 4.5단계 전환 추적: 설치 확인 상태 + 노출 중인데 최근 7일 전환 0이면 주의(추적이 깨졌거나 전환이 없는 것 — 둘 다 볼 일).
+    // 전환 추적: 설치(사이트 HTML) + 검증(네이버 집계, verify.ts). 노출 중인데 신뢰할 수 없으면 주의.
     const tracking = readTrackingCheck(a.tracking_check);
-    const tStatus = a.wcs_key ? tracking?.status ?? null : "not_configured";
-    const trusted = isTrackingTrusted(tracking, now);
+    const verification = verifications.get(a.id) as TrackingVerification;
+    const trusted = isTrackingTrusted(tracking, verification, now);
     if (s.serving && !trusted) raise("warn");
-    lines.push(`${head} 전환 추적 ${tStatus ? TRACKING_LABEL[tStatus] : "아직 확인 안 함"}${tracking ? ` (확인 ${ago(new Date(tracking.checkedAt), now)}${tStatus === "installed" && !trusted ? " ⚠️오래됨" : ""})` : ""}`);
-    if (s.serving) {
-      const [w] = await db.$queryRaw<{ ccnt: number; rows: number }[]>`
-        SELECT coalesce(sum(ccnt),0)::int AS ccnt, count(*)::int AS rows FROM ad_performance_daily
-        WHERE ad_account_id = ${a.id} AND entity_type = 'campaign' AND date > ${yesterday}::date - 7 AND date <= ${yesterday}::date`;
-      if (w.rows > 0 && w.ccnt === 0) { raise("warn"); lines.push(`${head} ⚠️노출 중인데 최근 7일 전환 0 — 전환 추적 설치·검수 상태를 확인하세요`); }
-    }
+    const tText = a.wcs_key ? trackingStatusText(tracking, verification, now) ?? "아직 확인 안 함" : TRACKING_LABEL.not_configured;
+    lines.push(`${head} 전환 추적 ${tText}${tracking ? ` (설치 확인 ${ago(new Date(tracking.checkedAt), now)})` : ""} · ${verificationLine(verification)}`);
+    if (s.serving && verification.state === "unverified")
+      lines.push(`${head} ⚠️노출 중인데 최근 ${TRACKING_VERIFY_WINDOW_DAYS}일 네이버 집계 전환 0 — 미검증(설치 실패라는 뜻은 아님). 전환 추적 설치·검수 상태를 확인하세요`);
+    else if (s.serving && verification.state === "unknown")
+      lines.push(`${head} ⚠️노출 중인데 전환 집계를 확인할 수 없음 — ${verification.basisAt ? "검증 기준 이후 성과 동기화 기록 없음(성과 수집 크론을 확인하세요)" : "검증 기준 시각 없음(공통키 저장·설치 확인 뒤부터 검증)"}`);
   }
   if (total > accounts.length) { raise("warn"); lines.push(`외 ${total - accounts.length}개 계정은 이번 보고서에서 생략(상한 ${MAX_ACCOUNTS})`); }
   const [alerts] = await db.$queryRaw<{ unsent: number }[]>`
@@ -102,4 +111,12 @@ export async function checkAds({ now }: CheckContext, db: Pick<Prisma.Transactio
   if (alerts.unsent > 0) { raise("warn"); lines.push(`보내지 못한 광고 알림 ${alerts.unsent}건`); }
   const summary = level === "error" ? "지출 감시가 멈췄습니다." : level === "warn" ? "확인할 항목이 있습니다." : "정상";
   return { ...base, level, summary, lines };
+}
+
+/** 검증 상태 한 줄(집계 범위 = MINTEQ가 만든 캠페인 합계임을 밝힌다 — 화면 tracking-view.ts와 같은 표현). */
+function verificationLine(v: TrackingVerification): string {
+  // 성과 수집은 MINTEQ 미러 캠페인만 받는다(sync-stats.ts) — '계정 전체'라고 쓰지 않는다. 페이지·이벤트 검증도 아니다.
+  if (v.state === "verified") return `네이버 집계 전환 확인(마지막 ${v.lastConversionDate}, 최근 ${v.windowDays}일·MINTEQ 캠페인 합계)`;
+  if (v.state === "unverified") return `네이버 집계 미검증(최근 ${v.windowDays}일 전환 0)`;
+  return "네이버 집계 확인 불가";
 }

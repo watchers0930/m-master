@@ -1,11 +1,13 @@
 // app/(dashboard)/seo-audit/components/TechnicalChecklist.tsx
 // 15항목 기술 체크 근거·영향 URL·개선 권고. 설계 §4.2·§3.
 // unknown/n/a 는 '위반'으로 표현하지 않는다(근거 부족·해당 없음). affectedUrls 는 ≤20, 텍스트로만 렌더.
+// 판정 출처·충돌·미확인 사유·관측 근거는 CheckProvenance(minteq 설계 §2.2)가 그린다.
 'use client';
 
 import { useState } from 'react';
 import type { SeoCheckResult, CheckStatus } from '@/types/seo';
 import { CHECK_STATUS_META } from '../constants';
+import { ObservationList, ProvenanceChips, ProvenanceSummary } from './CheckProvenance';
 
 /** 상태 정렬 우선순위: 문제부터 위로(fail→warning→unknown→pass→n/a) */
 const STATUS_ORDER: Record<CheckStatus, number> = {
@@ -27,8 +29,9 @@ function StatusBadge({ status }: { status: CheckStatus }) {
 
 function CheckRow({ c }: { c: SeoCheckResult }) {
   const [open, setOpen] = useState(false);
+  const observations = c.observations ?? [];
   const hasDetail =
-    !!c.recommendation || c.affectedUrls.length > 0 || (c.subFindings && c.subFindings.length > 0);
+    !!c.recommendation || c.affectedUrls.length > 0 || (c.subFindings && c.subFindings.length > 0) || observations.length > 0;
   const detailId = `seo-check-detail-${c.key}`;
 
   return (
@@ -42,6 +45,7 @@ function CheckRow({ c }: { c: SeoCheckResult }) {
       >
         <StatusBadge status={c.status} />
         <span style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--text)', flex: 1, minWidth: 0 }}>{c.label}</span>
+        <ProvenanceChips c={c} />
         <span style={{ fontSize: 12, color: 'var(--sub)', flexShrink: 0 }}>
           가중치 {c.weight}
           {c.evaluatedSamples > 0 && ` · 표본 ${c.evaluatedSamples}${c.failedSamples > 0 ? ` (문제 ${c.failedSamples})` : ''}`}
@@ -56,6 +60,7 @@ function CheckRow({ c }: { c: SeoCheckResult }) {
       {c.detail && (
         <p style={{ fontSize: 11, color: 'var(--sub)', marginTop: 6, marginLeft: 0 }}>{c.detail}</p>
       )}
+      <ProvenanceSummary c={c} />
 
       {open && hasDetail && (
         <div id={detailId} style={{ marginTop: 8, display: 'flex', flexDirection: 'column', gap: 8 }}>
@@ -74,6 +79,8 @@ function CheckRow({ c }: { c: SeoCheckResult }) {
               💡 {c.recommendation}
             </p>
           )}
+
+          <ObservationList observations={observations} />
 
           {c.affectedUrls.length > 0 && (
             <div>

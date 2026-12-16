@@ -1,7 +1,7 @@
 import type { CheckStatus, SeoCheckResult } from "@/types/seo";
 import type { Page, Checkpoint } from "./adapters/types";
 import { citationHost } from "@/lib/visibility/normalize";
-const definitions = [
+export const CHECK_DEFINITIONS = [
   ["http_access", "HTTP 접근", 12],
   ["robots_allowed", "robots 크롤 허용", 8],
   ["indexability", "Indexability", 12],
@@ -85,18 +85,28 @@ function evaluate(key: string, p: Page, pages: Page[]): CheckStatus {
       return quality(p, pages, "description", 50, 160);
     case "h1":
       return p.h1 === null ? "unknown" : p.h1.length === 1 ? "pass" : "warning";
+    // has_micromarkup 은 HTML microdata 만 뜻한다(DataForSEO 문서) — 없다고 해서 JSON-LD 까지 없는 것은 아니다.
+    // 공급자 근거로는 microdata 오류(fail)만 판정하고, 부재·무오류는 JSON-LD 를 본 직접 확인(lib/seo/direct)이 최종 판정한다.
     case "structured_data":
-      return p.checks.has_micromarkup === false
-        ? "not_applicable"
-        : p.checks.has_micromarkup === true
-          ? booleanCheck(p, "has_micromarkup_errors")
-          : "unknown";
+      return p.checks.has_micromarkup === true && p.checks.has_micromarkup_errors === true ? "fail" : "unknown";
     case "image_alt":
       return booleanCheck(p, "no_image_alt", "warning");
     // Presence alone does not prove syntax validity, heading order or link response codes.
     default:
       return "unknown";
   }
+}
+/** URL별 판정을 항목 판정·계수로 모은다(공급자·직접 확인 공용). 미확인·해당 없음은 계수에서 뺀다. */
+export function summarize<T extends { status: CheckStatus }>(outcomes: T[]) {
+  const na = outcomes.length > 0 && outcomes.every((p) => p.status === "not_applicable");
+  const evaluated = outcomes.filter((p) => p.status !== "unknown" && p.status !== "not_applicable");
+  const failed = evaluated.filter((p) => p.status !== "pass");
+  const factor = evaluated.length
+    ? evaluated.reduce((n, p) => n + (p.status === "pass" ? 1 : p.status === "warning" ? 0.5 : 0), 0) / evaluated.length
+    : null;
+  const status: CheckStatus = na ? "not_applicable" : factor === null ? "unknown" : factor === 1 ? "pass"
+    : evaluated.some((p) => p.status === "fail") ? "fail" : "warning";
+  return { na, evaluated, failed, factor, status, unknown: outcomes.filter((p) => p.status === "unknown").length };
 }
 export interface EvaluatedChecks {
   checks: SeoCheckResult[];
@@ -107,7 +117,7 @@ export function technicalChecks(
   collection?: Checkpoint["collection"],
 ): EvaluatedChecks {
   const coefficients: Record<string, number> = {};
-  const checks = definitions.map(([key, label, weight]): SeoCheckResult => {
+  const checks = CHECK_DEFINITIONS.map(([key, label, weight]): SeoCheckResult => {
     const outcomes = pages.map((p) => ({
       url: p.url,
       status: evaluate(key, p, pages),
@@ -122,34 +132,13 @@ export function technicalChecks(
       (key === "http_access" && extended === "site_unreachable");
     if (domainFailure)
       outcomes.push({ url: pages[0]?.url ?? "", status: "fail" });
-    const na =
-      outcomes.length > 0 &&
-      outcomes.every((p) => p.status === "not_applicable");
-    const evaluated = outcomes.filter(
-      (p) => p.status !== "unknown" && p.status !== "not_applicable",
-    );
-    const failed = evaluated.filter((p) => p.status !== "pass");
-    const factor = evaluated.length
-      ? evaluated.reduce(
-          (n, p) =>
-            n + (p.status === "pass" ? 1 : p.status === "warning" ? 0.5 : 0),
-          0,
-        ) / evaluated.length
-      : null;
+    const { na, evaluated, failed, factor, status } = summarize(outcomes);
     if (factor !== null) coefficients[key] = factor;
     return {
       key,
       label,
       weight,
-      status: na
-        ? "not_applicable"
-        : factor === null
-          ? "unknown"
-          : factor === 1
-            ? "pass"
-            : evaluated.some((p) => p.status === "fail")
-              ? "fail"
-              : "warning",
+      status,
       detail: domainFailure
         ? "크롤 수집 정책 또는 접근 제한이 확인되었습니다."
         : na
@@ -167,9 +156,9 @@ export function technicalChecks(
       pages.some((p) => p.checks.has_micromarkup === true)
         ? {
             subFindings: [
-              { label: "구조화 데이터 존재", status: "pass" as const },
+              { label: "microdata 존재(공급자)", status: "pass" as const },
               {
-                label: "구문 오류 근거",
+                label: "microdata 구문 오류 근거(공급자)",
                 status: pages.some(
                   (p) => p.checks.has_micromarkup_errors === true,
                 )

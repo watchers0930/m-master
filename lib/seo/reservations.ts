@@ -68,6 +68,9 @@ export async function expireAbandonedAudit(
         ...(["waiting", "scheduled"].includes(String(object(audit.frozenConfig).metricScheduling))
           ? { metricScheduling: "expired" }
           : {}),
+        ...(object(audit.frozenConfig).directCheck === "waiting"
+          ? { directCheck: "expired" }
+          : {}),
         ...(object(audit.frozenConfig).autoRankings
           ? { autoRankingsState: "expired" }
           : {}),
