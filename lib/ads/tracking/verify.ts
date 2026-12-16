@@ -21,10 +21,11 @@ export type VerifyAccount = { id: string; status: string; trackingBasisAt: Date 
 export type OwnedVerifyAccount = VerifyAccount & { ownerId: string };
 type Db = Pick<Prisma.TransactionClient, "$queryRaw">;
 
-/** 기간 시작 KST 날짜: 오늘(KST) − windowDays 와 기준 KST 날짜 중 늦은 날. */
+/** 기간 시작 KST 날짜: 오늘(KST) − windowDays 와 기준 다음 KST 날짜 중 늦은 날.
+ *  성과는 일별 합계라 기준일 당일 전환은 설정 변경 전후를 가를 수 없다 → 기준 다음 날부터만 근거로 본다(codex 12-16 MED). */
 export function windowStart(basisAt: Date, now: Date): string {
   const floor = kstDate(new Date(now.getTime() - TRACKING_VERIFY_WINDOW_DAYS * DAY_MS));
-  const basis = kstDate(basisAt);
+  const basis = kstDate(new Date(basisAt.getTime() + DAY_MS));
   return basis > floor ? basis : floor;
 }
 
@@ -38,7 +39,8 @@ export function judgeVerification(account: VerifyAccount, lastConversionDate: st
   if (!basis || account.status !== "active") return { ...base, state: "unknown", lastConversionDate: null };
   if (lastConversionDate) return { ...base, state: "verified", lastConversionDate };
   const synced = account.statsSyncedAt;
-  const syncedAfterBasis = !!synced && kstDate(synced) > kstDate(basis);
+  // 성과 수집은 어제까지 받는다 → 기준 다음 날(근거 시작일)의 집계를 본 동기화는 그 다음 날 이후에 돈 것뿐이다
+  const syncedAfterBasis = !!synced && kstDate(synced) > kstDate(new Date(basis.getTime() + DAY_MS));
   const syncedInWindow = !!synced && now.getTime() - synced.getTime() <= TRACKING_VERIFY_WINDOW_DAYS * DAY_MS;
   return { ...base, state: syncedAfterBasis && syncedInWindow ? "unverified" : "unknown", lastConversionDate: null };
 }

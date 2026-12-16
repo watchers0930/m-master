@@ -54,11 +54,18 @@ export type ReauditPlan =
   | { ok: true; input: RunInput; scope: AuditScope; market: Market; ops: PlannedOperation[] }
   | { ok: false; reason: string };
 
-/** 기준 진단 설정으로 다시 돌릴 계획(순수 — 견적과 실행 보드 seo_reaudit 공용). aliveKeywords = 이 도메인에 아직 있는 키워드 id → 정규화 키워드. */
-export function reauditPlan(domain: DomainRow, base: BaseRow, aliveKeywords: ReadonlyMap<string, string>, day: string): ReauditPlan {
+/** 기준 진단 설정으로 다시 돌릴 계획(순수 — 견적과 실행 보드 seo_reaudit 공용). aliveKeywords = 이 도메인에 아직 있는 키워드 id → 정규화 키워드.
+ *  technicalOnly(실행 보드): 전체 진단을 기술 진단으로 좁힌다 — 보드 항목은 기술 점검이고, 키워드 발견 뒤 예약되는 유료 작업(검색량·자동 순위)이
+ *  없어야 승인한 견적이 실제 상한이 된다(codex 12-16 HIGH). 키워드 입력은 버린다. */
+export function reauditPlan(domain: DomainRow, base: BaseRow, aliveKeywords: ReadonlyMap<string, string>, day: string, opts: { technicalOnly?: boolean } = {}): ReauditPlan {
   const market = marketSchema.safeParse(domain.market);
   if (!market.success) return { ok: false, reason: "도메인 시장 설정을 확인할 수 없습니다" };
   const input = reauditInput(domain.id, base.frozenConfig, day);
+  const narrowed = opts.technicalOnly === true;
+  if (narrowed) {
+    if (base.scope !== "full" && base.scope !== "technical") return { ok: false, reason: "기술 진단 기록이 없어 기술 재진단을 만들 수 없습니다" };
+    delete input.keywordIds; delete input.keywords; delete input.engines;
+  }
   let keywordCount = 0;
   if (input.keywordIds) {
     const kept = input.keywordIds.filter((id) => aliveKeywords.has(id));
@@ -67,7 +74,7 @@ export function reauditPlan(domain: DomainRow, base: BaseRow, aliveKeywords: Rea
     input.keywordIds = kept;
     keywordCount = new Set(kept.map((id) => aliveKeywords.get(id))).size; // rankPlans와 같은 정규화 중복 제거
   }
-  const scope = base.scope as AuditScope;
+  const scope = (narrowed ? "technical" : base.scope) as AuditScope;
   const technical = scope === "full" || scope === "technical";
   const ops = plannedOperations({
     host: domain.url, market: market.data, scope,

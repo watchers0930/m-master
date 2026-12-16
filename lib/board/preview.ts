@@ -76,6 +76,7 @@ export function seoPreview(itemKey: string, domain: { id: string; url: string },
 function landingEvidence(src: GroupSource) {
   return {
     group: src.group.naverId, landing: countLanding(src.creatives, src.payloads),
+    seeds: src.seeds, // 실행에 쓰는 씨앗 전체(표시 문자열은 300자로 잘린다 — 잘린 뒤쪽 변경도 해시를 바꿔야 한다, codex 12-16 MED)
     creatives: src.creatives.map((c) => [c.naverId, c.inspectStatus ?? null]).sort(),
   };
 }

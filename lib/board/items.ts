@@ -40,7 +40,7 @@ async function domainSection(ownerId: string, domainId: string, cursor: string |
   const ga4 = await loadGa4Source(ownerId, domainId);
   const items: BoardItem[] = [];
   if (src.audit) {
-    const plan = reauditPlan(src.domain, { id: src.audit.id, domainId, scope: src.audit.scope, frozenConfig: src.audit.frozenConfig }, src.alive, now.toISOString().slice(0, 10));
+    const plan = reauditPlan(src.domain, { id: src.audit.id, domainId, scope: src.audit.scope, frozenConfig: src.audit.frozenConfig }, src.alive, now.toISOString().slice(0, 10), { technicalOnly: true });
     const state: ReauditState = {
       pending: src.pending, planReason: plan.ok ? null : plan.reason,
       costReason: plan.ok && quoteOperations(plan.ops, plan.market).estimateKrw === null ? "검증된 비용 상한이 없어 실행을 보류합니다" : null,

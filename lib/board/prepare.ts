@@ -20,7 +20,7 @@ export async function preparePreview(ownerId: string, itemKey: string, actionTyp
     if (!ALLOWED_ACTIONS.seo_check.includes(actionType)) throw actionUnavailable("이 항목에서 할 수 없는 실행입니다");
     if (!src.audit) throw boardNotFound();
     const check = auditChecks(src.audit).find((c) => c.key === key.checkKey);
-    const plan = reauditPlan(src.domain, { id: src.audit.id, domainId: src.domain.id, scope: src.audit.scope, frozenConfig: src.audit.frozenConfig }, src.alive, now.toISOString().slice(0, 10));
+    const plan = reauditPlan(src.domain, { id: src.audit.id, domainId: src.domain.id, scope: src.audit.scope, frozenConfig: src.audit.frozenConfig }, src.alive, now.toISOString().slice(0, 10), { technicalOnly: true });
     return seoPreview(itemKey, src.domain, src.audit, check, plan, src.pending, now);
   }
   if (key.kind === "ads_group_landing") {
