@@ -5,7 +5,7 @@
 import { prisma } from '@/lib/prisma';
 import { extractBodyTags, markdownToBlogHtml } from './naver-blog-html';
 import { brandSiteUrl } from '@/lib/content/brand-link';
-import { siteLinkTagger } from '@/lib/marketing/utm';
+import { siteLinkTagger } from '@/lib/utm';
 
 /** 블로그에서 사이트로 온 방문을 GA4에서 글 단위로 구분하는 표시(12-16: 블로그 유입이 90일 0건으로만 보이던 측정 공백).
  *  자사 도메인 링크의 주소(href)에만 붙고 보이는 글자·본문 원문(DB)은 그대로다. */
