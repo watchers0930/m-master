@@ -50,11 +50,12 @@ export function seoPreview(itemKey: string, domain: { id: string; url: string },
       refs: { domainId: domain.id, auditId: audit.id, checkKey: check.key, scope, mode: audit.mode ?? "", paths: paths.join("|"), samples: String(check.evaluatedSamples ?? "") },
     },
     changes: [
-      { label: "실행", current: null, proposed: `직전 ${SCOPE_TEXT[scope] ?? scope}과 같은 설정으로 새 진단 1회`, unknown: false },
-      same("진단 범위", SCOPE_TEXT[scope] ?? scope),
+      // 보드 재진단은 기술 진단으로 좁힌다(reauditPlan technicalOnly) — 현재는 직전 진단 범위, 제안은 실제로 돌릴 범위
+      { label: "실행", current: null, proposed: `직전 진단의 기술 점검 설정(수집 방식·페이지)으로 ${SCOPE_TEXT[scope] ?? scope} 1회`, unknown: false },
+      { label: "진단 범위", current: SCOPE_TEXT[audit.scope] ?? audit.scope, proposed: SCOPE_TEXT[scope] ?? scope, unknown: false },
       same("수집 방식", input.mode === "crawl" ? "사이트 수집(최대 20페이지)" : `지정 페이지 ${paths.length || 1}개(${(paths.length ? paths : ["/"]).slice(0, 5).join(", ")})`),
-      same("엔진", (input.engines ?? []).join(", ") || "시장 기본값"),
-      same("순위 키워드", keywords ? `고른 키워드 ${keywords}개` : "자동(발견 결과 기준)"),
+      // 엔진·순위 키워드는 기술 진단에서 쓰지 않는다(키워드 발견·순위 수집 없음 — 그래서 견적이 실제 상한)
+      ...(scope === "technical" ? [] : [same("엔진", (input.engines ?? []).join(", ") || "시장 기본값"), same("순위 키워드", keywords ? `고른 키워드 ${keywords}개` : "자동(발견 결과 기준)")]),
     ],
     cost: {
       kind: "seo_paid", estimateKrw: quote.estimateKrw,
@@ -62,7 +63,8 @@ export function seoPreview(itemKey: string, domain: { id: string; url: string },
       quotedAt: now.toISOString(), unknownReason: null,
     },
     externalWrite: true,
-    followUp: "새 진단이 만들어집니다. 유료 작업은 SEO 진단 화면을 열어 두면 차례로 진행되며 결과도 그 화면에서 확인합니다.",
+    // 보드에서 시작한 진단은 SEO 진단 화면의 자동 이어가기 대상이 아니다(그 화면에서 시작한 진단만) — 15분 크론(seo-resume)이 무료 직접 확인까지 처리한다
+    followUp: "새 진단이 만들어지고 15분 안에 자동으로 처리됩니다. 바로 보려면 SEO 진단 화면에서 이 진단을 열어 '이어 하기'를 누르세요.",
   };
   const evidence = { auditId: audit.id, observedAt: observedAt(audit), checkKey: check.key, status: check.status, detail: check.detail, coverage: audit.coverage, version: audit.scoreVersion };
   const runInput: RunInput = { ...input };

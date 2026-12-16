@@ -1,6 +1,6 @@
 // app/(dashboard)/ads/components/StatusCards.tsx
 // 계정 상태 카드(Task 12): 비즈머니 · 오늘 비용/하루 상한 · 30일 비용 · 가입당 비용. 값은 감시(30분 크론)의 마지막 관찰 — "n분 전 기준".
-// 모르는 값(null)은 '확인 못 함'(0이 아니다). 전환 0이면 '전환 추적 준비 전(4-2)'.
+// 모르는 값(null)은 '확인 못 함'(0이 아니다). 전환 0이면 '산정 불가(전환 0건)'(집계 검증 여부는 전환 추적 카드).
 'use client';
 
 import type { AdOverviewDTO } from '@/types/ads';

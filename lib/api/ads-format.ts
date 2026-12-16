@@ -108,7 +108,8 @@ export function snapshotAgeLabel(ageMinutes: number | null): string {
 }
 
 /** 가입당 비용. 4-2(전환 추적) 전에는 ccnt가 0이라 0원·∞ 대신 안내 문구. */
-export const costPerSignup = (costKrw: number, ccnt: number) => (ccnt > 0 ? formatKrw(Math.round(costKrw / ccnt)) : '전환 추적 준비 전(4-2)');
+// 전환 0이면 0원·∞를 쓰지 않는다. 네이버 집계 검증 여부는 전환 추적 카드(lib/ads/tracking/verify.ts)가 단일 출처 — 여기서 추정하지 않는다(12-16 '준비 전(4-2)' 옛 단계 문구 제거).
+export const costPerSignup = (costKrw: number, ccnt: number) => (ccnt > 0 ? formatKrw(Math.round(costKrw / ccnt)) : '산정 불가(전환 0건)');
 export const capPercent = (spend: number | null, cap: number) => (spend === null || cap <= 0 ? null : Math.round((spend / cap) * 100));
 export const ctr = (clicks: number, impressions: number) => (impressions > 0 ? `${((clicks / impressions) * 100).toFixed(2)}%` : '—');
 
