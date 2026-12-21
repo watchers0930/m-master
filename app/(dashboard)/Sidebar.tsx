@@ -12,12 +12,19 @@ function Badge({ count }: { count: number }) {
   return <span className="sb-badge">{count > 99 ? '99+' : count}</span>;
 }
 
+const ETC_HREFS = ['/ab-test', '/editor', '/planner', '/ads/accounts', '/billing'];
+
 export function Sidebar() {
   const pathname = usePathname();
   const { data: session } = useSession();
   // '광고' 메뉴: 서버 세션 콜백이 정한 플래그(isAdsOwner, lib/auth-session.ts). UX 전용 — API가 허용목록을 강제한다.
   const adsEnabled = session?.user?.adsEnabled === true;
   const active = (href: string) => href === '/home' ? pathname === '/home' : pathname.startsWith(href);
+
+  // '기타' 묶음: 잘 안 쓰는 메뉴(2026-12-21 운영 데이터 0건·중복 진입). 기본 닫힘, 지금 화면이 이 안에 있으면 열어서 위치가 보이게 한다.
+  const etcActive = ETC_HREFS.some(active);
+  const [etcOpen, setEtcOpen] = useState(false);
+  useEffect(() => { if (etcActive) setEtcOpen(true); }, [etcActive]);
 
   const [draftCount, setDraftCount] = useState(0);
   const [todayCount, setTodayCount] = useState(0);
@@ -118,12 +125,6 @@ export function Sidebar() {
           </svg>
           방문자 분석
         </Link>
-        <Link href="/ab-test" prefetch={false} className={`sb-item${active('/ab-test') ? ' active' : ''}`}>
-          <svg className="icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
-            <path d="M9 3h6M9 3v8L5 21h14L15 11V3"/>
-          </svg>
-          A/B 테스트
-        </Link>
       </div>
 
       {adsEnabled && (
@@ -141,34 +142,10 @@ export function Sidebar() {
             </svg>
             광고 제안
           </Link>
-          <Link href="/ads/accounts" prefetch={false} className={`sb-item${active('/ads/accounts') ? ' active' : ''}`}>
-            <svg className="icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
-              <rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0110 0v4"/>
-            </svg>
-            광고 계정
-          </Link>
         </div>
       )}
 
       {/* 운영 섹션: 스케줄러는 자동 크론으로 운영 — 메뉴 숨김 */}
-
-      <div className="sb-section">
-        <div className="sb-label">아이디어 운영</div>
-        <Link href="/editor" prefetch={false} className={`sb-item${active('/editor') ? ' active' : ''}`}>
-          <svg className="icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
-            <path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 013 3L7 19l-4 1 1-4 12.5-12.5z"/>
-          </svg>
-          문서 편집기
-        </Link>
-        <Link href="/planner" prefetch={false} className={`sb-item${active('/planner') ? ' active' : ''}`}>
-          <svg className="icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
-            <rect x="3" y="4" width="18" height="18" rx="2" ry="2"/>
-            <line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/>
-            <line x1="3" y1="10" x2="21" y2="10"/>
-          </svg>
-          월간 일정
-        </Link>
-      </div>
 
       <div className="sb-section">
         <div className="sb-label">설정</div>
@@ -194,13 +171,60 @@ export function Sidebar() {
           </svg>
           설정
         </Link>
-        <Link href="/billing" prefetch={false} className={`sb-item${active('/billing') ? ' active' : ''}`}>
-          <svg className="icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
-            <rect x="1" y="4" width="22" height="16" rx="2" ry="2"/>
-            <line x1="1" y1="10" x2="23" y2="10"/>
+      </div>
+
+      <div className="sb-section">
+        <button
+          type="button"
+          className="sb-label sb-more-toggle"
+          aria-expanded={etcOpen}
+          aria-controls="sb-more-body"
+          onClick={() => setEtcOpen(o => !o)}
+        >
+          기타
+          <svg className="sb-more-chevron" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <polyline points="6 9 12 15 18 9"/>
           </svg>
-          과금/플랜
-        </Link>
+        </button>
+        {etcOpen && (
+          <div id="sb-more-body">
+            <Link href="/ab-test" prefetch={false} className={`sb-item${active('/ab-test') ? ' active' : ''}`}>
+              <svg className="icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
+                <path d="M9 3h6M9 3v8L5 21h14L15 11V3"/>
+              </svg>
+              A/B 테스트
+            </Link>
+            <Link href="/editor" prefetch={false} className={`sb-item${active('/editor') ? ' active' : ''}`}>
+              <svg className="icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
+                <path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 013 3L7 19l-4 1 1-4 12.5-12.5z"/>
+              </svg>
+              문서 편집기
+            </Link>
+            <Link href="/planner" prefetch={false} className={`sb-item${active('/planner') ? ' active' : ''}`}>
+              <svg className="icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
+                <rect x="3" y="4" width="18" height="18" rx="2" ry="2"/>
+                <line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/>
+                <line x1="3" y1="10" x2="21" y2="10"/>
+              </svg>
+              월간 일정
+            </Link>
+            {adsEnabled && (
+              <Link href="/ads/accounts" prefetch={false} className={`sb-item${active('/ads/accounts') ? ' active' : ''}`}>
+                <svg className="icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
+                  <rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0110 0v4"/>
+                </svg>
+                광고 계정
+              </Link>
+            )}
+            <Link href="/billing" prefetch={false} className={`sb-item${active('/billing') ? ' active' : ''}`}>
+              <svg className="icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
+                <rect x="1" y="4" width="22" height="16" rx="2" ry="2"/>
+                <line x1="1" y1="10" x2="23" y2="10"/>
+              </svg>
+              과금/플랜
+            </Link>
+          </div>
+        )}
       </div>
 
       </nav>
