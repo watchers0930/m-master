@@ -108,6 +108,10 @@ a { text-decoration: none; color: inherit; }
 .kpi-top-bar { height: 3px; position: absolute; top: 0; left: 0; right: 0; }
 .kpi-icon-wrap { width: 34px; height: 34px; border-radius: 8px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; margin-top: auto; margin-bottom: auto; }
 .kpi-body { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: flex-end; gap: 8px; margin-top: auto; margin-bottom: auto; }
+/* 아이콘 있는 카드(대시보드): 라벨 위 / 값·변화 아래, 좁으면 변화가 다음 줄로. 한 줄 오른쪽 정렬이던 때 넘친 내용이 아이콘을 덮었다(12-21, 1280px 최대 156px). */
+.kpi-card:has(> .kpi-icon-wrap) { height: auto; min-height: 60px; padding-top: 8px; padding-bottom: 8px; }
+.kpi-icon-wrap + .kpi-body { flex-wrap: wrap; justify-content: flex-start; align-items: baseline; column-gap: 8px; row-gap: 2px; }
+.kpi-icon-wrap + .kpi-body > .kpi-label { flex-basis: 100%; }
 .kpi-label { font-size: 11px; color: var(--sub); }
 .kpi-val { font-size: 22px; font-weight: 500; color: var(--text); line-height: 1; font-family: 'SCoreDream', 'Paperlogy', sans-serif; }
 .kpi-val span { font-size: 12px; font-weight: 500; color: var(--sub); }

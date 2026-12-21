@@ -270,8 +270,15 @@ export async function publishNaverCafePost(opts: {
     throw new Error('네이버 카페 게시 실패 — articleId 누락');
   }
 
-  return {
-    articleId: String(articleId),
-    cafeUrl: cafeUrl || `https://cafe.naver.com/ca-fe/cafes/${clubId}/articles/${articleId}`,
-  };
+  return { articleId: String(articleId), cafeUrl: cafeArticleUrl(cafeUrl, clubId, articleId) };
+}
+
+/**
+ * 게시글 주소. 네이버 응답의 cafeUrl은 글 주소가 아니라 카페 주소 이름(예: 'bmicns')이다 —
+ * 그대로 저장해 발행 기록 106건이 'bmicns' 같은 값이 되어 성과 분석이 500이던 결함(12-21).
+ */
+export function cafeArticleUrl(cafeUrl: string, clubId: string, articleId: number | string): string {
+  if (/^https?:\/\//i.test(cafeUrl)) return cafeUrl;
+  if (/^[A-Za-z0-9_-]+$/.test(cafeUrl)) return `https://cafe.naver.com/${cafeUrl}/${articleId}`;
+  return `https://cafe.naver.com/ca-fe/cafes/${clubId}/articles/${articleId}`;
 }

@@ -61,7 +61,9 @@ export async function contentPerformance(ownerId: string, days: number, scope: S
 
       if (externalUrl) {
         try {
-          pagePath = scope.ok && new URL(externalUrl).hostname.toLowerCase() === scope.scope.host ? extractPath(externalUrl) : null;
+          // extractPath 먼저 — http(s) 절대 주소만 통과시킨다(카페 주소 이름만 저장된 옛 기록에서 new URL TypeError → 화면 전체 500이던 결함, 12-21).
+          const path = extractPath(externalUrl);
+          pagePath = scope.ok && new URL(externalUrl).hostname.toLowerCase() === scope.scope.host ? path : null;
         } catch (error) {
           if (!(error instanceof InvalidUrlError)) throw error;
         }
