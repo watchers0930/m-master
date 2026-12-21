@@ -9,6 +9,7 @@ import { Pagination } from '@/components/Pagination';
 import ContentDetailPanel from './components/ContentDetailPanel';
 import ContentListFilters from './components/ContentListFilters';
 import { OriginBadge, PublishStatusBadge, ReviewStatusBadge } from './components/ReviewBadge';
+import { formatKrw } from '@/lib/utils/krw';
 
 const CHANNEL_LABEL: Record<Channel, string> = {
   blog: '블로그',
@@ -197,7 +198,7 @@ function ContentManageContent() {
                             <span style={{ fontSize: 12, color: 'var(--sub)' }}>{item.scores.avg}점</span>
                           )}
                         </div>
-                        <span style={{ fontSize: 12, color: 'var(--sub)', whiteSpace: 'nowrap' }}>{item.cost_krw.toLocaleString()}원</span>
+                        <span style={{ fontSize: 12, color: 'var(--sub)', whiteSpace: 'nowrap' }}>{formatKrw(item.cost_krw)}</span>
                         <span style={{ fontSize: 12, color: 'var(--sub)', whiteSpace: 'nowrap' }}>{new Date(item.created_at).toLocaleDateString('ko-KR')}</span>
                       </div>
                     );

@@ -6,6 +6,7 @@
 
 import type { SeoAuditDTO } from '@/types/seo';
 import { AUDIT_STATUS_META, OPERATION_LABELS, formatDateTime } from '../constants';
+import { formatKrw } from '@/lib/utils/krw';
 
 const TASK_LABEL: Record<string, string> = {
   pending: '대기',
@@ -61,7 +62,7 @@ export function AuditStatus({ audit, pollExhausted, onManualCheck, manualCheckin
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, fontSize: 12, color: 'var(--sub)' }}>
           <span>실행 {formatDateTime(audit.createdAt)}</span>
           {audit.completedAt && <span>· 완료 {formatDateTime(audit.completedAt)}</span>}
-          <span>· 비용 {audit.costKrw.toLocaleString('ko-KR')}원</span>
+          <span>· 비용 {formatKrw(audit.costKrw)}</span>
         </div>
 
         {audit.status === 'pending' && (

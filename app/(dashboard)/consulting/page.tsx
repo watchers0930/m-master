@@ -16,6 +16,7 @@ import { ConsultingGate, useConsultingAccess } from './components/ConsultingGate
 import { DomainBar } from '../components/domain/DomainBar';
 import { readSelectedDomain, writeSelectedDomain } from '../components/domain/selected-domain';
 import { GenerationPanel } from './components/GenerationPanel';
+import { CollapsibleSection } from '../components/CollapsibleSection';
 import { ReportHeader } from './components/ReportHeader';
 import { DiagnosisCard } from './components/DiagnosisCard';
 import { ChannelMixCard } from './components/ChannelMixCard';
@@ -208,14 +209,23 @@ function ConsultingContent() {
 
       {selectedDomainId && (
         <>
-          <GenerationPanel
-            key={selectedDomainId} // 도메인 전환 시 예산 입력·에러 상태 초기화
-            domainId={selectedDomainId}
-            market={market}
-            canWrite={canWrite}
-            onReport={handleReport}
-            onPendingReport={handlePendingReport}
-          />
+          {/* 생성 폼은 한 줄로 접고 리포트를 먼저 — 리포트 0건·이력 조회 실패면 열림(12-21) */}
+          <CollapsibleSection
+            key={selectedDomainId}
+            id="consulting-run"
+            title="새 전략 리포트 생성"
+            summary="예산·채널 조건으로 새 리포트"
+            autoOpen={(historyQuery.isSuccess && reports.length === 0) || historyQuery.isError}
+          >
+            <GenerationPanel
+              key={selectedDomainId} // 도메인 전환 시 예산 입력·에러 상태 초기화
+              domainId={selectedDomainId}
+              market={market}
+              canWrite={canWrite}
+              onReport={handleReport}
+              onPendingReport={handlePendingReport}
+            />
+          </CollapsibleSection>
 
           {/* 활성 리포트 상세 — 선택했는데 조회 실패/대기면 분리 표시·재조회 */}
           {activeReportId && detailQuery.isError && (

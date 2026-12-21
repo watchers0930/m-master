@@ -14,6 +14,7 @@ import { actionUnavailable } from "./errors";
 import { checkObservation, observedAt, type SeoAuditRow } from "./sources/seo";
 import { adsReadiness, countLanding, creativeObservations } from "./sources/ads";
 import type { GroupSource } from "./context";
+import { formatKrw } from "@/lib/utils/krw";
 
 export type ExecPlan =
   | { type: "seo_reaudit"; domainId: string; input: RunInput; scope: string }
@@ -59,7 +60,7 @@ export function seoPreview(itemKey: string, domain: { id: string; url: string },
     ],
     cost: {
       kind: "seo_paid", estimateKrw: quote.estimateKrw,
-      basis: quote.basis.map((b) => `${b.operation} ${b.units}단위 ${b.krw.toLocaleString("ko-KR")}원`).join(" · ") + " (검증된 단가의 예약 상한)",
+      basis: quote.basis.map((b) => `${b.operation} ${b.units}단위 ${formatKrw(b.krw)}`).join(" · ") + " (검증된 단가의 예약 상한)",
       quotedAt: now.toISOString(), unknownReason: null,
     },
     externalWrite: true,

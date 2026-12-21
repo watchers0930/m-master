@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import { useSession } from 'next-auth/react';
+import { krwAmount } from '@/lib/utils/krw';
 
 interface UsageInfo {
   plan: string;
@@ -77,7 +78,7 @@ export default function BillingPage() {
           <div style={{ background: 'var(--blue-50)', borderRadius: 8, padding: 14 }}>
             <div style={{ fontSize: 11, color: 'var(--sub)' }}>AI 비용</div>
             <div style={{ fontSize: 20, fontWeight: 700, color: 'var(--text)', marginTop: 4 }}>
-              {(usage?.costKrw ?? 0).toLocaleString()}<span style={{ fontSize: 12, fontWeight: 400 }}>원 / {info.cost}</span>
+              {krwAmount(usage?.costKrw ?? 0)}<span style={{ fontSize: 12, fontWeight: 400 }}>원 / {info.cost}</span>
             </div>
           </div>
         </div>

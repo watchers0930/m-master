@@ -8,6 +8,7 @@ import { errorView } from '@/lib/api/ads-format';
 import { useApplyExtensions } from '@/hooks/useAdExtensions';
 import type { AdExtensionApplyDTO, AdExtensionDraftDTO, AdSubLinkDraft } from '@/types/ads';
 import { Notice, inputStyle, labelStyle, subText } from './ui';
+import { formatKrw } from '@/lib/utils/krw';
 
 const RESULT: Record<string, string> = { created: '등록됨(네이버 검수 대기)', exists: '이미 있음(그대로 둠)', limit: '그룹 한도(유형별 2개) 초과로 건너뜀', rejected: '네이버가 거절' };
 const TYPE: Record<string, string> = { HEADLINE: '추가제목', DESCRIPTION: '홍보문구', SUB_LINKS: '서브링크' };
@@ -66,7 +67,7 @@ export function ExtensionEditor({ groupId, initial }: { groupId: string; initial
       </div>
       <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
         <button type="button" className="btn btn-primary" disabled={apply.isPending} onClick={submit}>{apply.isPending ? '등록 중…' : '네이버에 등록'}</button>
-        <span style={subText}>AI 초안 비용 {initial.costKrw.toLocaleString('ko-KR')}원</span>
+        <span style={subText}>AI 초안 비용 {formatKrw(initial.costKrw)}</span>
       </div>
       {apply.error && <Notice view={errorView(apply.error)} />}
       {result && (

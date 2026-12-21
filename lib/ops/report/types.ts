@@ -1,5 +1,6 @@
 // lib/ops/report/types.ts — 운영 아침 보고서(매일 08:00 KST, 대장 수신) 공통 타입.
 // 점검 하나 = 판정(level) + 한 줄 요약 + 세부 줄. 점검은 서로 독립이라 하나가 실패해도 보고서는 나간다(build.ts).
+import { formatKrw } from "@/lib/utils/krw";
 export type CheckLevel = "ok" | "warn" | "error" | "info";
 
 export interface CheckResult {
@@ -33,4 +34,4 @@ export function ago(at: Date | null | undefined, now: Date): string {
   return `${Math.round(hours / 24)}일 전`;
 }
 
-export const krw = (n: number) => `${Math.round(n).toLocaleString("ko-KR")}원`;
+export const krw = formatKrw;

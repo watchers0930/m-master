@@ -13,6 +13,7 @@ import { BoardApiError } from '../api';
 import { AttemptGoneError, PendingAttemptError, useBoardAction } from '../hooks/use-board-action';
 import { ACTION_LABELS, COST_KIND_LABELS, EXECUTION_STATUS_META, formatDateTime, resultLink } from '../constants';
 import { SettingDiff } from './SettingDiff';
+import { formatKrw } from '@/lib/utils/krw';
 
 interface Props {
   itemKey: BoardItemKey;
@@ -49,7 +50,7 @@ function CostBlock({ cost }: { cost: ActionPreview['cost'] }) {
     ? '비용 없음'
     : cost.estimateKrw === null
       ? `비용 미확인${cost.unknownReason ? ` — ${cost.unknownReason}` : ''}`
-      : `약 ${cost.estimateKrw.toLocaleString('ko-KR')}원`;
+      : `약 ${formatKrw(cost.estimateKrw)}`;
   return (
     <div style={box}>
       <strong style={{ fontSize: 12.5 }}>비용 · {COST_KIND_LABELS[cost.kind]}</strong>

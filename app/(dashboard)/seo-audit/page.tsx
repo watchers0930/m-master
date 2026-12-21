@@ -13,6 +13,7 @@ import { DomainBar } from '../components/domain/DomainBar';
 import { readSelectedDomain, writeSelectedDomain } from '../components/domain/selected-domain';
 import { AuditRunPanel } from './components/AuditRunPanel';
 import { ReauditSetting } from './components/ReauditSetting';
+import { CollapsibleSection } from '../components/CollapsibleSection';
 import { AuditStatus } from './components/AuditStatus';
 import { TechnicalScoreCard } from './components/TechnicalScoreCard';
 import { TechnicalChecklist } from './components/TechnicalChecklist';
@@ -162,16 +163,25 @@ function SeoAuditContent() {
             <Kpi label="순위 스냅샷 (로드분)" value={`${rankings.length}${loadedSuffix(!!rankingsQuery.hasNextPage)}건`} sub="최근 30일" />
           </div>
 
-          <AuditRunPanel
-            key={selectedDomainId} // 도메인 전환 시 폼·엔진·멱등키 상태 초기화(지적 4)
-            domainId={selectedDomainId}
-            market={market}
-            canWrite={canWrite}
-            resumable={resumable}
-            selectedAuditId={activeAuditId}
-            onAudit={handleAuditResult}
-          />
-          {canWrite && <ReauditSetting />}
+          {/* 실행 폼은 한 줄로 접고 결과를 먼저 — 기록 0건·조회 실패·재개할 진단이 있으면 열림(12-21) */}
+          <CollapsibleSection
+            key={selectedDomainId}
+            id="seo-run"
+            title="새 진단 실행"
+            summary={canWrite ? '전체 진단 · 정기 재진단 설정' : '전체 진단'}
+            autoOpen={(historyQuery.isSuccess && audits.length === 0) || historyQuery.isError || !!resumable}
+          >
+            <AuditRunPanel
+              key={selectedDomainId} // 도메인 전환 시 폼·엔진·멱등키 상태 초기화(지적 4)
+              domainId={selectedDomainId}
+              market={market}
+              canWrite={canWrite}
+              resumable={resumable}
+              selectedAuditId={activeAuditId}
+              onAudit={handleAuditResult}
+            />
+            {canWrite && <ReauditSetting />}
+          </CollapsibleSection>
 
           {/* 활성 진단 상세 — 선택했는데 조회 실패/대기면 분리 표시·재조회(지적 7) */}
           {activeAuditId && detailQuery.isError && (

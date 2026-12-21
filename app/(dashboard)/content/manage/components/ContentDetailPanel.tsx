@@ -13,6 +13,7 @@ import StrategyEvidenceCard from './StrategyEvidenceCard';
 import ContentBodyPreview from './ContentBodyPreview';
 import ContentPublishActions from './ContentPublishActions';
 import { OriginBadge, PublishStatusBadge, ReviewStatusBadge } from './ReviewBadge';
+import { formatKrw } from '@/lib/utils/krw';
 
 const CHANNEL_LABEL: Record<string, string> = {
   blog: '블로그', naver_cafe: '네이버 카페', instagram: '인스타그램', facebook: '페이스북',
@@ -110,7 +111,7 @@ export default function ContentDetailPanel({ contentId }: Props) {
                   </span>
                 )}
                 <span style={{ display: 'inline-block', padding: '2px 8px', borderRadius: 4, fontSize: 12, fontWeight: 600, background: 'var(--n100)', color: 'var(--sub)' }}>
-                  비용 {data.cost_krw.toLocaleString()}원
+                  비용 {formatKrw(data.cost_krw)}
                 </span>
               </div>
             </div>

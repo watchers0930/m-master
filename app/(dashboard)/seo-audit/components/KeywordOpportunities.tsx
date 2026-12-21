@@ -201,7 +201,7 @@ export function KeywordOpportunities({ domainId, keywords, loading, error, hasMo
         </p>
       ) : (
         <>
-          <div style={{ overflowX: 'auto' }}>
+          <div className="table-scroll">
             <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 11.5 }}>
               <thead>
                 <tr style={{ textAlign: 'left', color: 'var(--sub)', fontSize: 12 }}>

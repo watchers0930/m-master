@@ -1,6 +1,7 @@
 // lib/api/ads-format.ts — 광고 화면 표시 규칙(순수 함수, Task 12). failCode·오류 코드 → 한국어, 금액·나이·전환 비용, 잠금·검수 표시, 씨앗 입력.
 // 문구 출처: task-12-carry.md(Task 5~11 판정). 서버가 이미 한국어 문구를 주는 오류는 그대로 쓰고, 화면 행동이 달라야 하는 것만 바꾼다.
 import type { AdChannelDTO, AdProposalStatus, EstimatePosition, ExpectedPosition, PositionBidTable, ProposalLintIssue } from '@/types/ads';
+import { formatKrw as formatWon } from '@/lib/utils/krw';
 
 /** 서버 schemas/ads-proposal.ts MAX_MANUAL_SEEDS·MAX_MANUAL_SEED_LENGTH와 같다(서버도 검사한다). */
 export const MAX_SEEDS = 25;
@@ -92,7 +93,7 @@ export function errorView(error: unknown): ErrorView {
 }
 
 // ── 금액·지표 ──
-export const formatKrw = (n: number | null | undefined) => (typeof n === 'number' ? `${n.toLocaleString('ko-KR')}원` : '확인 못 함');
+export const formatKrw = (n: number | null | undefined) => (typeof n === 'number' ? formatWon(n) : '확인 못 함');
 export const formatCount = (n: number) => n.toLocaleString('ko-KR');
 /** 제안 입찰 허용 범위(서버 DTO bidRange). 화면은 계산하지 않고 받은 값만 보여 준다. */
 export const bidRangeLabel = (range: { min: number; max: number } | null) =>

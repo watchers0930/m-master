@@ -11,6 +11,7 @@ import { gradeFromScore, calcMonthDelta, calcScoreDelta } from '@/lib/dashboard/
 import { loadHomeData, parseDomainId } from '@/lib/dashboard/home-data';
 import { Ga4BlockState } from '@/components/ga4/Ga4BlockState';
 import { HomeDomainBar } from './HomeDomainBar';
+import { krwAmount } from '@/lib/utils/krw';
 
 // ── 페이지 ──────────────────────────────────────────────────────────
 
@@ -149,7 +150,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
           </div>
           <div className="kpi-body">
             <div className="kpi-label">이번달 API 비용</div>
-            <div className="kpi-val">{costMtd.toLocaleString()} <span>원</span></div>
+            <div className="kpi-val">{krwAmount(costMtd)} <span>원</span></div>
             <div className="kpi-note">예산 {(BUDGET_MONTHLY/10000).toFixed(0)}만원의 {budgetPct}% 사용</div>
           </div>
         </div>

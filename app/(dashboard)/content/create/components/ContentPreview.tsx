@@ -5,6 +5,7 @@ import type { ContentGenerateResponse } from '@/types/api';
 import { parseMarkdown, renderInline, type MdBlock } from './markdown-parser';
 import { ConvertBtn, PublishBtn, PublishAllBtn, type ImageState } from './PublishButtons';
 import { ContentImages } from './ContentImages';
+import { formatKrw } from '@/lib/utils/krw';
 
 // Re-export for backward compatibility
 export type { ImageState } from './PublishButtons';
@@ -151,7 +152,7 @@ ${bodyHtml}
           <ScoreBar label="브랜드"    score={result.scores.brand} />
           <ScoreBar label="법적 준수" score={result.scores.legal} />
         </div>
-        <p style={{ marginTop: 8, fontSize: 12, color: 'var(--sub)' }}>생성 비용: {result.cost_krw.toLocaleString()}원 (텍스트 + 이미지)</p>
+        <p style={{ marginTop: 8, fontSize: 12, color: 'var(--sub)' }}>생성 비용: {formatKrw(result.cost_krw)} (텍스트 + 이미지)</p>
       </div>
 
       {/* 본문 미리보기 */}

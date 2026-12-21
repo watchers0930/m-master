@@ -130,6 +130,18 @@ a { text-decoration: none; color: inherit; }
 .content > .card { flex-shrink: 0; }
 .card-head { padding: 13px 16px; display: flex; align-items: center; gap: 8px; border-bottom: 1px solid var(--border); flex-shrink: 0; }
 .card-title { font-size: 13px; font-weight: 700; color: var(--text); flex: 1; }
+/* 접히는 묶음(CollapsibleSection) — 결과를 먼저 보이게 실행 폼을 한 줄로 접는다(12-21). */
+.collapsible, .collapsible-body { display: flex; flex-direction: column; gap: 14px; }
+.collapsible-body[hidden] { display: none; }
+.collapsible-toggle { display: flex; flex-direction: row; align-items: center; gap: 10px; width: 100%; padding: 13px 16px; cursor: pointer; font-family: inherit; text-align: left; color: var(--sub); }
+.collapsible-toggle:hover { border-color: var(--blue-300); }
+.collapsible-toggle:focus-visible { outline: 2px solid var(--blue-400); outline-offset: 2px; }
+.collapsible-summary { font-size: 12px; color: var(--sub); }
+.collapsible-chevron { transition: transform 0.15s; flex-shrink: 0; }
+.collapsible-toggle[aria-expanded="true"] .collapsible-chevron { transform: rotate(180deg); }
+/* 긴 표는 카드 안에서 스크롤(행을 숨기지 않는다 — 선택 체크가 가려지면 안 됨), 머리글 고정. */
+.table-scroll { overflow: auto; max-height: 520px; }
+.table-scroll thead th { position: sticky; top: 0; z-index: 1; background: var(--surface); }
 
 /* ── 캘린더 ── */
 .cal-nav { display: flex; align-items: center; gap: 6px; }

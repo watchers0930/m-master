@@ -6,8 +6,8 @@
 
 import type { ReauditQuote, ReauditQuoteDomain } from '../api';
 import { OPERATION_LABELS, formatDateTime } from '../constants';
+import { formatKrw as krw } from '@/lib/utils/krw';
 
-const krw = (n: number) => `${n.toLocaleString('ko-KR')}원`;
 const th = { padding: '6px 8px', textAlign: 'left', fontSize: 12, color: 'var(--sub)', fontWeight: 600 } as const;
 const td = { padding: '6px 8px', borderTop: '1px solid var(--border2)', fontSize: 12, color: 'var(--text)', verticalAlign: 'top' } as const;
 
