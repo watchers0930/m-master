@@ -2,24 +2,7 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-
-const PAGE_TITLES: Record<string, string> = {
-  '/': '대시보드',
-  '/content/create': '콘텐츠 생성',
-  '/content/manage': '콘텐츠 관리',
-  '/scheduler': '스케줄러',
-  '/channels': '채널 연동',
-  '/analytics': '성과 분석',
-  '/visitors': '방문자 분석',
-  '/ab-test': 'A/B 테스트',
-  '/visibility': 'AI 가시성',
-  '/rag': 'RAG 지식베이스',
-  '/settings': '설정',
-  // 광고: 긴 경로를 먼저(앞에서부터 startsWith로 고른다)
-  '/ads/proposals': '광고 제안',
-  '/ads/accounts': '광고 계정',
-  '/ads': '네이버 검색광고',
-};
+import { pageTitle } from './nav';
 
 function getNow() {
   const d = new Date();
@@ -28,7 +11,8 @@ function getNow() {
 
 export function Topbar() {
   const pathname = usePathname();
-  const title = Object.entries(PAGE_TITLES).find(([k]) => k === '/' ? pathname === '/' : pathname.startsWith(k))?.[1] ?? '대시보드';
+  // 제목은 사이드바 메뉴와 같은 표(nav.ts)에서 — 따로 두면 새 화면 추가 때 어긋난다.
+  const title = pageTitle(pathname);
 
   return (
     <div className="topbar">
