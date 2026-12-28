@@ -11,7 +11,8 @@ import { ga4FailureText } from '@/lib/analytics/ga4-block-text';
 export function RealtimeBadge({ domainId }: { domainId: string | null }) {
   const { data: block, isError } = useRealtimeVisitors(domainId);
   const ok = block?.state === 'ok' ? block.data : null;
-  const failText = block && block.state !== 'ok' ? ga4FailureText(block) : isError ? '실시간 조회 실패' : null;
+  // 재조회가 실패하면 이전 인원을 현재 값처럼 남기지 않는다
+  const failText = isError ? '실시간 조회 실패' : block && block.state !== 'ok' ? ga4FailureText(block) : null;
   const streamLevel = !failText && block?.state === 'ok' && block.scope_level !== 'host';
 
   return (
@@ -38,7 +39,7 @@ export function RealtimeBadge({ domainId }: { domainId: string | null }) {
           style={{ fontSize: 12, fontWeight: 500, color: 'var(--sub)', marginLeft: 4 }}
           title="GA4 실시간 지표는 도메인(host)별로 나눌 수 없어, 같은 웹 스트림을 쓰는 모든 도메인의 합계입니다"
         >
-          스트림 전체 기준
+          스트림 전체 기준 · 제외 설정 미적용
         </span>
       )}
     </div>

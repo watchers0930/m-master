@@ -6,6 +6,6 @@ import { visitorData } from '@/lib/ga4/visitor-data';
 export async function GET(request: Request) {
   return authenticated(async ownerId => {
     const input = visitorsQuerySchema.parse(queryParams(request));
-    return NextResponse.json({ data: await visitorData(input.period, await apiGa4Scope(ownerId, input.domain_id)), error: null });
+    return NextResponse.json({ data: await visitorData(input.period, await apiGa4Scope(ownerId, input.domain_id), input.exclude_internal), error: null });
   }, request);
 }

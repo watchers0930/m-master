@@ -1,7 +1,6 @@
 import type { protos } from '@google-analytics/data';
+import { runGa4Batch } from '@/lib/ga4/batch';
 import { withGa4Request } from '@/lib/ga4/auth';
-import { runGa4 } from '@/lib/ga4/run';
-import { Ga4Failure } from '@/lib/ga4/errors';
 import { toGa4Block } from '@/lib/ga4/block';
 import type { Ga4Scope, Ga4Result } from '@/types/ga4';
 import type { Ga4Totals, PeriodTotals, PerformancePeriod, SourcesData, DailySessions } from '@/types/marketing-performance';
@@ -30,19 +29,7 @@ function firstDate(report: Report): string | null {
   return d && /^\d{8}$/.test(d) ? d.slice(0,4)+'-'+d.slice(4,6)+'-'+d.slice(6,8) : null;
 }
 async function batch<T>(scope: Ga4Scope, key: string, period: PerformancePeriod, requests: Request[], parse: (reports: Report[]) => T): Promise<Ga4Result<T>> {
-  return withGa4Request(() => runGa4(scope, key, range(period.current.from, period.current.to), async (client, property) => {
-    const [response] = await client.batchRunReports({ property, requests });
-    const reports = response.reports ?? [];
-    if (reports.length !== requests.length || reports.some(r => !r)) throw new Ga4Failure('upstream_error');
-    for (const report of reports) {
-      for (const row of report.rows ?? []) {
-        const value = row.metricValues?.[0]?.value;
-        if (value == null || value === '' || !Number.isFinite(Number(value))) throw new Ga4Failure('upstream_error');
-        if ((row.dimensionValues?.length ?? 0) !== (report.dimensionHeaders?.length ?? 0)) throw new Ga4Failure('upstream_error');
-      }
-    }
-    return parse(reports);
-  }));
+  return withGa4Request(() => runGa4Batch(scope, key, range(period.current.from, period.current.to), requests, parse));
 }
 function complete<T>(result: Extract<Ga4Result<T>, { status: 'success' }>, first: string | null, from: string): boolean {
   const p = result.provenance;

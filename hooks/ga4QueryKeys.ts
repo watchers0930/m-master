@@ -15,7 +15,8 @@ export const ga4QueryKeys = {
   marketingSources: (days: number, domainId: string | null) => ['ga4', 'data', 'marketing', 'sources', days, dom(domainId)] as const,
   marketingDaily: (days: number, domainId: string | null) => ['ga4', 'data', 'marketing', 'daily', days, dom(domainId)] as const,
   consultingWeekly: (domainId: string | null) => ['ga4', 'data', 'consulting', 'weekly', domainId] as const,
-  visitors: (period: string, domainId: string | null) => ['ga4', 'data', 'visitors', 'data', period, dom(domainId)] as const,
+  /** today(KST)가 키에 있어야 자정을 넘긴 화면이 어제까지의 기간을 오늘 기록처럼 보여주지 않는다 */
+  visitors: (period: string, domainId: string | null, excludeInternal: boolean, today: string) => ['ga4', 'data', 'visitors', 'data', period, dom(domainId), excludeInternal, today] as const,
   realtime: (domainId: string | null) => ['ga4', 'data', 'visitors', 'realtime', dom(domainId)] as const,
   abTest: (id: string) => ['ga4', 'data', 'ab-test', id] as const,
 };

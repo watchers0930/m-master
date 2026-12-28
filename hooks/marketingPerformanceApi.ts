@@ -19,9 +19,10 @@ export class PerformanceApiError extends Error {
 
 export interface ActivityInput { title: string; url: string; kind: ActivityKind; activity_date: string }
 
-const SESSION_EXPIRED = '로그인이 만료되었습니다. 다시 로그인하세요.';
+export const SESSION_EXPIRED = '로그인이 만료되었습니다. 다시 로그인하세요.';
 
-async function send<T>(url: string, init: RequestInit = {}): Promise<T> {
+/** 방문자 분석(hooks/visitorsApi.ts)도 함께 쓴다 */
+export async function send<T>(url: string, init: RequestInit = {}): Promise<T> {
   let res: Response;
   try {
     res = await fetch(url, { cache: 'no-store', ...init });

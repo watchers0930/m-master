@@ -1,6 +1,8 @@
 'use client';
 
-const OPTIONS = [
+import type { VisitorPeriod } from '@/types/visitors';
+
+const OPTIONS: { value: VisitorPeriod; label: string }[] = [
   { value: 'today', label: '오늘' },
   { value: 'this_week', label: '이번 주' },
   { value: 'this_month', label: '이번 달' },
@@ -10,15 +12,17 @@ const OPTIONS = [
   { value: '365d', label: '최근 1년' },
 ];
 
-export function PeriodPicker({ value, onChange }: { value: string; onChange?: (v: string) => void }) {
+export function PeriodPicker({ value, onChange }: { value: VisitorPeriod; onChange: (v: VisitorPeriod) => void }) {
   return (
-    <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
+    <div role="group" aria-label="기간" style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
       {OPTIONS.map(opt => {
         const active = opt.value === value;
         return (
           <button
             key={opt.value}
-            onClick={() => onChange?.(opt.value)}
+            type="button"
+            aria-pressed={active}
+            onClick={() => onChange(opt.value)}
             style={{
               padding: '5px 10px',
               fontSize: 11,
