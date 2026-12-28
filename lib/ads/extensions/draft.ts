@@ -8,7 +8,7 @@ import { withAccountClient, type AdsDeps } from "../account-core";
 import { AdsHttpError, unexpectedNaverResponse } from "../http";
 import { readLandingUrl } from "../landing";
 import { llmOf } from "../proposals";
-import { askJson, type LlmClient } from "../propose";
+import { askJson, hasLlmTime, isLlmFailure, naverBudget, requestClock, type LlmClient } from "../propose";
 import type { ChatMessage } from "../proposal-prompt";
 import { assertReady, loadOwnedGroup } from "./apply";
 import { sitePages, type SitePage } from "./pages";
@@ -17,13 +17,15 @@ import { hostOf, lintExtensions, type ExtensionDraft, type ExtensionIssue } from
 
 const MAX_OUTPUT_TOKENS = 800;
 export type ExtensionDraftResult = { draft: ExtensionDraft; issues: ExtensionIssue[]; pages: SitePage[]; landingHost: string; costKrw: number };
-export type DraftDeps = AdsDeps & { llm?: LlmClient; fetchPage?: typeof fetch };
+export type DraftDeps = AdsDeps & { llm?: LlmClient; fetchPage?: typeof fetch; clock?: () => number };
 
 export async function draftExtensions(ownerId: string, groupId: string, deps: DraftDeps = {}): Promise<ExtensionDraftResult> {
+  const clock = requestClock(deps.clock); // 요청 마감(propose.ts) — 채널 조회는 AI 몫을 남기고, AI·교정은 남은 시간 안에서만
   const { group, account } = await loadOwnedGroup(ownerId, groupId);
   assertReady(account);
   const llm = llmOf(deps);
-  const host = hostOf(await withAccountClient(account, deps, (client) => readLandingUrl(client, account.businessChannelId)));
+  const naverDeps = { ...deps, callBudget: deps.callBudget ?? naverBudget(clock) };
+  const host = hostOf(await withAccountClient(account, naverDeps, (client) => readLandingUrl(client, account.businessChannelId)));
   if (!host) throw unexpectedNaverResponse();
   const [keywords, ads, pages] = await Promise.all([
     prisma.adKeyword.findMany({ where: { adAccountId: account.id, parentNaverId: group.naverId }, select: { keyword: true }, take: MAX_CONTEXT_KEYWORDS, orderBy: { id: "asc" } }),
@@ -32,14 +34,15 @@ export async function draftExtensions(ownerId: string, groupId: string, deps: Dr
   ]);
   const messages = buildExtensionMessages({ keywords: keywords.map((k) => k.keyword), ads, pages });
   let costKrw = 0;
-  const ask = async (body: ChatMessage[]) => { const r = await askJson(llm, account.ownerId, body, MAX_OUTPUT_TOKENS); costKrw += r.krw; return r.text; };
-  let text = await ask(messages);
+  const ask = async (body: ChatMessage[]) => { const r = await askJson(llm, account.ownerId, body, MAX_OUTPUT_TOKENS, clock); costKrw += r.krw; return r.text; };
+  const text = await ask(messages);
   let draft = readDraft(text, pages);
   let issues = draft ? lintExtensions(draft, host) : [];
-  if (!draft || issues.length) {
+  if ((!draft || issues.length) && hasLlmTime(clock)) { // 교정할 시간이 없으면 첫 답(남은 위반은 issues로)
     const problems = draft ? issues : [{ target: "headline", index: null, rule: "schema", message: "응답이 요구한 JSON 형태가 아닙니다." }];
-    text = await ask([...messages, { role: "assistant", content: text.slice(0, 4000) }, { role: "user", content: `${REPAIR_TEXT}\n${JSON.stringify(problems)}` }]);
-    const retry = readDraft(text, pages);
+    const repaired = await ask([...messages, { role: "assistant", content: text.slice(0, 4000) }, { role: "user", content: `${REPAIR_TEXT}\n${JSON.stringify(problems)}` }])
+      .catch((error: unknown) => { if (draft && isLlmFailure(error)) return null; throw error; }); // 교정 실패여도 유효한 첫 답은 쓴다
+    const retry = repaired === null ? null : readDraft(repaired, pages);
     if (retry) { draft = retry; issues = lintExtensions(retry, host); }
   }
   if (!draft) throw new AdsHttpError("ads_extension_invalid", "AI가 규칙에 맞는 확장소재 초안을 만들지 못했습니다. 다시 시도하거나 직접 입력하세요.", 502);

@@ -23,9 +23,9 @@ import { AdsHttpError } from "./http";
 import { caps, proposalBidRange, type Caps } from "./invariants";
 import { collectSeeds, manualSeeds, researchKeywords } from "./keywords";
 import { dropSellProhibited } from "./managed-keywords";
-import { generateProposal, type LlmClient } from "./propose";
+import { generateProposal, naverBudget, requestClock, type LlmClient } from "./propose";
 
-export type ProposalDeps = AdsDeps & { llm?: LlmClient };
+export type ProposalDeps = AdsDeps & { llm?: LlmClient; clock?: () => number };
 
 export const PROPOSAL_SELECT = {
   id: true, adAccountId: true, kind: true, targetAdgroupId: true, status: true, payload: true, lintResult: true,
@@ -103,6 +103,7 @@ export function llmOf(deps: { llm?: LlmClient }): LlmClient {
 
 export async function createProposal(ownerId: string, input: AdsProposalCreateInput, deps: ProposalDeps = {}): Promise<AdProposalDTO> {
   assertAdsOwner(ownerId);
+  const clock = requestClock(deps.clock); // 요청 마감 하나를 네이버 조회와 AI 호출이 나눠 쓴다(propose.ts)
   const data = adsProposalCreateSchema.parse(input);
   const account = await loadOwnedAccount(ownerId, data.accountId);
   const accountCaps = readyCaps(account);
@@ -121,9 +122,10 @@ export async function createProposal(ownerId: string, input: AdsProposalCreateIn
   const llm = llmOf(deps);
   const research = seedSource === "manual" ? { relevantTo: manual } : {};
   // 판매 금지 키워드는 AI에 넘기지 않는다(편집도 이 통계 안에서만 되므로 함께 막힌다) — 실운영 2026-11-12
-  const stats = await withAccountClient(account, deps, async (client) => dropSellProhibited(client, await researchKeywords(client, seeds, research)));
+  const naverDeps = { ...deps, callBudget: deps.callBudget ?? naverBudget(clock) };
+  const stats = await withAccountClient(account, naverDeps, async (client) => dropSellProhibited(client, await researchKeywords(client, seeds, research)));
   if (stats.length === 0) throw new AdsHttpError("ads_no_keywords", "키워드 도구가 쓸 수 있는 연관 키워드를 돌려주지 않았습니다. 씨앗을 바꿔 보세요.", 422);
-  const result = await generateProposal({ ownerId: account.ownerId, kind: data.kind, caps: accountCaps, seeds, seedSource, stats }, llm);
+  const result = await generateProposal({ ownerId: account.ownerId, kind: data.kind, caps: accountCaps, seeds, seedSource, stats, clock }, llm);
   const row = await prisma.adProposal.create({
     data: {
       ownerId: account.ownerId, adAccountId: account.id, kind: data.kind, targetAdgroupId: data.targetAdgroupId ?? null,

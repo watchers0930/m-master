@@ -5,7 +5,7 @@ import { adsRoute } from "@/lib/ads/http";
 import { draftExtensions } from "@/lib/ads/extensions/draft";
 import { jsonOk } from "@/lib/visibility/http";
 
-export const maxDuration = 300; // AI 120초 × 2(교정 1회, lib/ads/propose.ts) + 채널 조회·사이트맵
+export const maxDuration = 300; // 요청 마감 270초 하나를 채널 조회·사이트맵·AI가 나눠 쓴다(lib/ads/propose.ts REQUEST_WORK_MS — 이 값과 함께 바꿀 것)
 
 type Context = { params: Promise<{ id: string }> };
 

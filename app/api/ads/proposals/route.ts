@@ -7,7 +7,7 @@ import { createProposal, listProposals } from "@/lib/ads/proposals";
 import { jsonOk, parseBody, queryParams, readJsonBody } from "@/lib/visibility/http";
 import { adsProposalCreateSchema, adsProposalListSchema } from "@/schemas/ads-proposal";
 
-export const maxDuration = 300; // 키워드 리서치(최대 5회 GET) + LLM 2회(각 120초 제한, lib/ads/propose.ts)
+export const maxDuration = 300; // 요청 마감 270초 하나를 네이버 조회·AI 호출이 나눠 쓴다(lib/ads/propose.ts REQUEST_WORK_MS — 이 값과 함께 바꿀 것)
 
 export async function GET(request: Request) {
   return adsRoute(request, async (ownerId) => jsonOk(await listProposals(ownerId, parseBody(adsProposalListSchema, queryParams(request)))));
