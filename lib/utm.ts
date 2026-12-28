@@ -1,5 +1,8 @@
 // lib/utm.ts — 유입 표시(UTM) 붙이기 단일 모듈(순수 함수). 광고 소재 최종 URL(lib/ads/landing-path.ts)과
 // 블로그 게시용 HTML의 자사 링크(lib/publish/blog-html.ts)가 함께 쓴다(12-16: 광고·블로그 유입이 GA4에서 구분되지 않던 공통 원인).
+export const BLOG_UTM = { source: 'naver_blog', medium: 'content', campaign: 'minteq' } as const;
+export const UTM_INTRODUCED_ON = '2026-12-16';
+
 export type Utm = { source: string; medium: string; campaign: string; content?: string };
 
 /** url에 UTM을 붙인다. 이미 utm_ 매개변수가 있으면 그대로 둔다(사람이 정한 표시를 덮지 않는다). 순서: source·medium·campaign·content. */

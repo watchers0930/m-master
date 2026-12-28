@@ -11,7 +11,7 @@ export const NAV = {
   '/visibility': { label: 'AI 가시성' },
   '/consulting': { label: '마케팅 컨설팅' },
   '/consulting/board': { label: '실행 보드' },
-  '/analytics': { label: '성과 분석' },
+  '/analytics': { label: '마케팅 성과' },
   '/visitors': { label: '방문자 분석' },
   '/ads': { label: '검색광고', title: '네이버 검색광고' },
   '/ads/proposals': { label: '광고 제안' },

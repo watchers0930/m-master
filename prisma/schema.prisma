@@ -953,6 +953,7 @@ model User { // users — 사용자 (멀티테넌시 핵심)
   adOperationLogs    AdOperationLog[]
   adAlerts           AdAlert[]
   actionReviews      ActionReview[]
+  marketingExternalActivities MarketingExternalActivity[]
   @@map("users")
 }
 
@@ -983,4 +984,17 @@ model Setting { // settings — 유저별 설정
   owner User @relation(fields: [ownerId], references: [id])
   @@unique([ownerId])
   @@map("settings")
+}
+
+model MarketingExternalActivity {
+  id String @id @default(cuid())
+  ownerId String @map("owner_id")
+  title String
+  url String
+  kind String
+  activityDate DateTime @map("activity_date") @db.Date
+  createdAt DateTime @default(now()) @map("created_at")
+  owner User @relation(fields: [ownerId], references: [id], onDelete: Cascade, map: "marketing_ext_act_owner_id_fkey")
+  @@unique([ownerId, activityDate, kind, url], map: "marketing_ext_act_owner_date_kind_url_uq")
+  @@map("marketing_external_activities")
 }

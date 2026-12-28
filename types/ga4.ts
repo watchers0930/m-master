@@ -17,8 +17,14 @@ export type Ga4Result<T> =
   | { status: 'success'; data: T; provenance: Ga4Provenance }
   | { status: 'unavailable'; reason: Ga4UnavailableReason }
   | { status: 'error'; code: Ga4ErrorCode; retryable: boolean; attempts?: { source: Ga4CredentialSource; code: Ga4ErrorCode }[] };
+export interface Ga4BlockMeta {
+  range: { startDate: string; endDate: string };
+  time_zone: string | null;
+  completeness: 'complete' | 'partial';
+  quality: { thresholded: boolean; sampled: boolean; truncated_rows: boolean; data_loss_from_other_row: boolean };
+}
 export type Ga4Block<T> =
-  | { state: 'ok'; data: T; collected_at: string; host: string; property_id: string; scope_level?: Ga4ScopeLevel }
+  | { state: 'ok'; data: T; collected_at: string; host: string; property_id: string; scope_level?: Ga4ScopeLevel; meta?: Ga4BlockMeta }
   | { state: Ga4UnavailableReason }
   | { state: 'error'; code: Ga4ErrorCode; retryable: boolean };
 export interface Ga4Scope {

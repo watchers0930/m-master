@@ -98,7 +98,7 @@ export function DowHeatmap({ domainId }: { domainId: string | null }) {
       <div style={{ marginBottom: 12 }}>
         <h2 style={{ fontSize: 14, fontWeight: 700, color: 'var(--text)' }}>채널 × 요일 패턴</h2>
         <p style={{ fontSize: 11, color: 'var(--sub)', marginTop: 2 }}>
-          최근 90일 GA4 세션 수 · 진할수록 사용자 유입이 많은 요일
+          선택 기간과 무관하게 최근 90일 GA4 세션 수 · 진할수록 사용자 유입이 많은 요일
         </p>
       </div>
 

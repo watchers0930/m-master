@@ -111,7 +111,16 @@ export function Sidebar() {
 
       <div className="sb-section">
         <div className="sb-label">분석</div>
-        {/* 프로세스 순서: 도메인 앵커 → ①Organic 진단(SEO) → ②GEO 추적(AI가시성) → 종합(컨설팅) → 성과(성과·방문자) → 실험(A/B) */}
+        {/* 마케팅 성과(종합 판정)를 맨 위에 두고, 이후 프로세스 순서: ①Organic 진단(SEO) → ②GEO 추적(AI가시성) → 종합(컨설팅) → 방문자 */}
+        <NavItem
+          href="/analytics"
+          active={active('/analytics')}
+          icon={
+            <svg className="icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
+              <path d="M18 20V10M12 20V4M6 20v-6"/>
+            </svg>
+          }
+        />
         <NavItem
           href="/seo-audit"
           active={active('/seo-audit')}
@@ -138,15 +147,6 @@ export function Sidebar() {
           icon={
             <svg className="icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
               <path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/>
-            </svg>
-          }
-        />
-        <NavItem
-          href="/analytics"
-          active={active('/analytics')}
-          icon={
-            <svg className="icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
-              <path d="M18 20V10M12 20V4M6 20v-6"/>
             </svg>
           }
         />

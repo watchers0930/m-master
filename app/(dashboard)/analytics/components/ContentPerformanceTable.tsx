@@ -6,6 +6,7 @@
 import { useState } from 'react';
 import { useContentPerformance } from '@/hooks/useGa4Analytics';
 import { Ga4BlockState } from '@/components/ga4/Ga4BlockState';
+import type { ContentPerformanceRow } from '@/lib/api/ga4-analytics';
 import { computePerfTotals, metricsFor, type PerfTotals } from '@/lib/analytics/content-performance-totals';
 
 const CH_LABEL: Record<string, string> = {
@@ -22,8 +23,16 @@ const CH_COLOR: Record<string, string> = {
   facebook: '#1877f2',
 };
 
+/** 지표를 연결할 수 없는 이유 — 0이나 빈칸으로 두지 않고 행에 직접 적는다 */
+const UNMEASURED_TEXT: Record<Exclude<NonNullable<ContentPerformanceRow['measurement']>, 'measurable'>, string> = {
+  before_utm: '측정 전 발행(UTM 도입 12-16 이전)',
+  publish_date_unknown: '발행일 미확인',
+  not_linked: '연결된 측정값 없음',
+};
+const METRIC_COLUMNS = 6;
+
 function fmtDate(iso: string | null): string {
-  if (!iso) return '-';
+  if (!iso) return '—';
   const d = new Date(iso);
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
@@ -85,7 +94,7 @@ export function ContentPerformanceTable({ days, domainId }: Props) {
         <div>
           <h2 style={{ fontSize: 14, fontWeight: 700, color: 'var(--text)' }}>콘텐츠별 성과</h2>
           <p style={{ fontSize: 11, color: 'var(--sub)', marginTop: 2 }}>
-            {period ? `${period.from} ~ ${period.to}` : '-'} · 발행 {filtered.length}건
+            최근 {days}일에 만든 콘텐츠 · {period ? `${period.from} ~ ${period.to}` : '-'} · 발행 {filtered.length}건
             {filtered.length > 0 && totalsText(totals)}
           </p>
         </div>
@@ -143,7 +152,7 @@ export function ContentPerformanceTable({ days, domainId }: Props) {
                 <th style={{ padding: '8px 6px', fontWeight: 600 }}>제목</th>
                 <th style={{ padding: '8px 6px', fontWeight: 600, width: 70 }}>채널</th>
                 <th style={{ padding: '8px 6px', fontWeight: 600, width: 90 }}>발행일</th>
-                <th style={{ padding: '8px 6px', fontWeight: 600, width: 70, textAlign: 'right' }}>세션</th>
+                <th style={{ padding: '8px 6px', fontWeight: 600, width: 100, textAlign: 'right' }}>세션</th>
                 <th style={{ padding: '8px 6px', fontWeight: 600, width: 90, textAlign: 'right' }}>네이버 유입</th>
                 <th style={{ padding: '8px 6px', fontWeight: 600, width: 70, textAlign: 'right' }}>PV</th>
                 <th style={{ padding: '8px 6px', fontWeight: 600, width: 80, textAlign: 'right' }}>평균체류</th>
@@ -169,31 +178,36 @@ export function ContentPerformanceTable({ days, domainId }: Props) {
                     </span>
                   </td>
                   <td style={{ padding: '8px 6px', color: 'var(--sub)' }}>{fmtDate(r.published_at)}</td>
-                  <td style={{ padding: '8px 6px', textAlign: 'right', fontWeight: 600, color: 'var(--text)' }}>
-                    {m ? m.sessions.toLocaleString() : NA}
-                  </td>
-                  <td style={{ padding: '8px 6px', textAlign: 'right', color: '#03c75a' }}>
-                    {m && r.naver_sessions !== null && r.naver_sessions > 0 ? (
-                      <>
-                        <span style={{ fontWeight: 600 }}>{r.naver_sessions.toLocaleString()}</span>
-                        <span style={{ fontSize: 12, color: 'var(--sub)', marginLeft: 4 }}>
-                          ({m.sessions > 0 ? ((r.naver_sessions / m.sessions) * 100).toFixed(0) : 0}%)
-                        </span>
-                      </>
-                    ) : m && r.naver_sessions === 0 ? <span style={{ color: 'var(--sub)' }}>-</span> : NA}
-                  </td>
-                  <td style={{ padding: '8px 6px', textAlign: 'right', color: 'var(--text)' }}>
-                    {m ? m.screenPageViews.toLocaleString() : NA}
-                  </td>
-                  <td style={{ padding: '8px 6px', textAlign: 'right', color: 'var(--sub)' }}>
-                    {m ? fmtDuration(m.averageSessionDuration) : NA}
-                  </td>
-                  <td style={{ padding: '8px 6px', textAlign: 'right', color: 'var(--sub)' }}>
-                    {m ? fmtPercent(m.bounceRate) : NA}
-                  </td>
-                  <td style={{ padding: '8px 6px', textAlign: 'right', color: 'var(--sub)' }}>
-                    {m ? fmtPercent(m.engagementRate) : NA}
-                  </td>
+                  {r.measurement && r.measurement !== 'measurable' ? (
+                    <td colSpan={METRIC_COLUMNS} style={{ padding: '8px 6px', textAlign: 'right', color: 'var(--sub)' }}>— {UNMEASURED_TEXT[r.measurement]}</td>
+                  ) : (<>
+                    <td style={{ padding: '8px 6px', textAlign: 'right', fontWeight: 600, color: 'var(--text)' }}>
+                      {m ? m.sessions.toLocaleString() : NA}
+                      {m && <div style={{ fontSize: 11, fontWeight: 500, color: 'var(--sub)' }}>사이트 유입 기준</div>}
+                    </td>
+                    <td style={{ padding: '8px 6px', textAlign: 'right', color: '#03c75a' }}>
+                      {m && r.naver_sessions !== null && r.naver_sessions > 0 ? (
+                        <>
+                          <span style={{ fontWeight: 600 }}>{r.naver_sessions.toLocaleString()}</span>
+                          <span style={{ fontSize: 12, color: 'var(--sub)', marginLeft: 4 }}>
+                            ({m.sessions > 0 ? ((r.naver_sessions / m.sessions) * 100).toFixed(0) : 0}%)
+                          </span>
+                        </>
+                      ) : m && r.naver_sessions === 0 ? <span style={{ color: 'var(--sub)' }}>-</span> : NA}
+                    </td>
+                    <td style={{ padding: '8px 6px', textAlign: 'right', color: 'var(--text)' }}>
+                      {m ? m.screenPageViews.toLocaleString() : NA}
+                    </td>
+                    <td style={{ padding: '8px 6px', textAlign: 'right', color: 'var(--sub)' }}>
+                      {m ? fmtDuration(m.averageSessionDuration) : NA}
+                    </td>
+                    <td style={{ padding: '8px 6px', textAlign: 'right', color: 'var(--sub)' }}>
+                      {m ? fmtPercent(m.bounceRate) : NA}
+                    </td>
+                    <td style={{ padding: '8px 6px', textAlign: 'right', color: 'var(--sub)' }}>
+                      {m ? fmtPercent(m.engagementRate) : NA}
+                    </td>
+                  </>)}
                 </tr>
               ); })}
             </tbody>

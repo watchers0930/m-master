@@ -1,3 +1,5 @@
+import { UTM_INTRODUCED_ON } from '@/lib/utm';
+import { kstDate } from '@/lib/ads/alerts';
 import { prisma } from '@/lib/prisma';
 import { extractPath, InvalidUrlError } from '@/lib/ab-test/url-utils';
 import { fetchMultiplePathMetrics, fetchMultiplePathSessionsByNaver, type PathMetrics } from '@/lib/ga4/visitors';
@@ -5,11 +7,17 @@ import { scopedBlock } from '@/lib/ga4/api';
 import type { ScopeResult } from '@/lib/ga4/scope';
 import type { Channel } from '@/types/db';
 import type { Ga4Block } from '@/types/ga4';
+function httpUrl(value: string | null): string | null {
+  if (!value) return null;
+  try { const u = new URL(value); return u.protocol === 'http:' || u.protocol === 'https:' ? u.href : null; } catch { return null; }
+}
 export interface ContentPerformanceRow {
   content_id: string;
   title: string;
   channel: Channel;
   published_at: string | null;
+  created_at: string;
+  measurement: 'measurable' | 'before_utm' | 'publish_date_unknown' | 'not_linked' | null;
   external_url: string | null;
   page_path: string | null;
   metrics: PathMetrics | null;
@@ -44,7 +52,7 @@ export async function contentPerformance(ownerId: string, days: number, scope: S
         channel: true,
         createdAt: true,
         scheduleSlots: {
-          where: { status: 'published', externalUrl: { not: null } },
+          where: { status: 'published' },
           select: { publishedAt: true, externalUrl: true, targetName: true },
           orderBy: { publishedAt: 'desc' },
           take: 1,
@@ -53,9 +61,17 @@ export async function contentPerformance(ownerId: string, days: number, scope: S
       orderBy: { createdAt: 'desc' }, take: 100,
     });
 
+    // 주소가 있는 최신 발행 기록은 따로 1회 조회(콘텐츠당 1건, distinct) — 최신 발행에 주소가 없어도 예전 주소의 지표를 잃지 않는다
+    const linked = contents.length ? await prisma.scheduleSlot.findMany({
+      where: { contentId: { in: contents.map(c => c.id) }, status: 'published', externalUrl: { not: null } },
+      select: { contentId: true, publishedAt: true, externalUrl: true, targetName: true },
+      orderBy: [{ contentId: 'asc' }, { publishedAt: 'desc' }], distinct: ['contentId'],
+    }) : [];
+    const linkedBy = new Map(linked.map(s => [s.contentId, s]));
+
     const rows: Array<Omit<ContentPerformanceRow, 'metrics' | 'naver_sessions'>> = [];
     for (const content of contents) {
-      const slot = content.scheduleSlots[0];
+      const slot = linkedBy.get(content.id) ?? content.scheduleSlots[0];
       const externalUrl = slot?.externalUrl ?? null;
       let pagePath: string | null = null;
 
@@ -73,8 +89,10 @@ export async function contentPerformance(ownerId: string, days: number, scope: S
         content_id: content.id,
         title: content.topic ?? '(untitled)',
         channel: content.channel as Channel,
-        published_at: slot?.publishedAt?.toISOString() ?? content.createdAt.toISOString(),
-        external_url: externalUrl,
+        published_at: slot?.publishedAt?.toISOString() ?? null,
+        created_at: content.createdAt.toISOString(),
+        measurement: !scope.ok ? null : pagePath ? 'measurable' : !slot?.publishedAt ? 'publish_date_unknown' : content.channel === 'blog' && kstDate(slot.publishedAt) < UTM_INTRODUCED_ON ? 'before_utm' : 'not_linked',
+        external_url: httpUrl(externalUrl), // 링크로 쓰는 값 — http(s)만(옛 기록의 이름·위험 주소는 링크로 내보내지 않는다)
         page_path: pagePath,
       });
     }
