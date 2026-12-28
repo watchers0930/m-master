@@ -39,7 +39,7 @@ export function KeywordSection({ domainId, topic, canWrite, onAudit }: Props) {
   const unknownTopic = !!current.first && !basis;
 
   return (
-    <section aria-labelledby="seo-keywords-title" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+    <section aria-labelledby="seo-keywords-title" className="seo-columns-host" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
       <h2 id="seo-keywords-title" className="seo-heading">키워드와 순위</h2>
       <div className="seo-columns">
         <div className="card">

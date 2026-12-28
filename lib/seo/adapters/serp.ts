@@ -9,19 +9,23 @@ import {
   checkpointSchema,
   type FrozenInput,
 } from "./types";
+/** 순위 조회 수집 페이지 수. 요청 깊이는 항상 이 값 × 10 — 깊이(100)와 수집 페이지(1)가 어긋나면 공급자가 깊이 기준으로
+ *  먼저 청구(8.4원)한 뒤 실제 수집분(0.84원)만 남기는데, 원장은 처음 청구액을 적어 10배 부풀려졌다(12-28 task_get 대조). */
+export const SERP_PAGES = 1;
+export const SERP_DEPTH = SERP_PAGES * 10;
 export function serpRequest(input: FrozenInput) {
   const { location_code, language_code } = MARKET_LOCATIONS[input.market];
   const common = {
     keyword: input.keyword,
     device: "desktop",
-    max_crawl_pages: 1,
+    max_crawl_pages: SERP_PAGES,
   };
   return {
     path: `serp/${input.engine}/organic/task_post`,
     body: [
       input.engine === "naver"
         ? common
-        : { ...common, location_code, language_code, depth: 100 },
+        : { ...common, location_code, language_code, depth: SERP_DEPTH },
     ],
     units: 1,
   };

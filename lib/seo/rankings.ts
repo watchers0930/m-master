@@ -1,5 +1,6 @@
 import type { Prisma } from "@prisma/client";
 import type { Observation } from "./adapters/types";
+import { SERP_DEPTH, SERP_PAGES } from "./adapters/serp";
 import { utcTimestamp } from "@/lib/sql-time";
 export async function saveRankings(
   tx: Prisma.TransactionClient,
@@ -32,8 +33,8 @@ export async function saveRankings(
       status: row.status,
       returnedRange: row.returnedRange,
       device: "desktop",
-      depth: row.engine === "google" ? 100 : null,
-      requestedPages: 1,
+      depth: row.engine === "google" ? SERP_DEPTH : null,
+      requestedPages: SERP_PAGES,
       sourceObservedAt: row.sourceObservedAt
         ? new Date(row.sourceObservedAt)
         : null,
