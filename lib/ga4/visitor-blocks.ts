@@ -118,12 +118,12 @@ export function visitorInflow(reports: Report[], scope: VisitorScopeInfo, proven
   const sources = reportRows(reports[2]), nonReturn = sources.filter(r => !isReturn(r.dims.sessionSource, r.dims.sessionMedium));
   const returnDaily = reportRows(reports[3]);
   const returnSessions = sum(returnDaily.map(r => r.metrics[0]));
-  let partial = !quality(provenance) || reports.slice(2).some(truncated) || returnSessions > totalSessions;
+  const partial = !quality(provenance) || reports.slice(2).some(truncated) || returnSessions > totalSessions;
   const baseSessions = Math.max(0, totalSessions - returnSessions);
   const rows = nonReturn.slice(0, 10).map(r => ({ source: r.dims.sessionSource, medium: r.dims.sessionMedium, sessions: r.metrics[0], share: ratio(r.metrics[0], baseSessions) }));
   // 기타 = 복귀 제외 전체 − 표시 행(잘린 행까지 포함해 복귀 + 표시 + 기타 = 전체)
   const shown = sum(rows.map(r => r.sessions));
-  if (shown > baseSessions) partial = true;
+  // 행 합이 전체보다 조금 클 수 있다(GA4 전체는 중복 없이 추정) — 부분 집계가 아니므로 경고하지 않고 기타만 0으로 둔다
   const otherSessions = Math.max(0, baseSessions - shown);
   const bySource = RETURN_SOURCES.map(source => {
     const sourceDaily = returnDaily.filter(r => r.dims.sessionSource.trim().toLowerCase() === source);
