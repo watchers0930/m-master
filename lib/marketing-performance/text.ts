@@ -36,6 +36,8 @@ export const COST_UNAVAILABLE: Record<Extract<CostPerSignup, { state: 'unavailab
   ads_no_data: '계산 불가 · 광고 데이터 없음',
 };
 export const COST_BASIS = 'VAT 별도 · 전체 가입 기준 참고값(광고로 들어온 가입만의 비용 아님)';
+export const SOURCES_BEFORE_UTM = 'UTM 도입(2026-12-16) 전의 광고·블로그 유입은 검색이나 기타로 잡혔을 수 있습니다';
+export const SOURCES_PARTIAL = '부분 집계입니다. 출처별 합계가 전체와 다를 수 있습니다';
 export const ADS_NO_DATA = { not_connected: '연결된 광고 계정 없음', never_served: '광고 시작 전' } as const;
 
 export const STEP_TEXT: Record<StepKey, string> = {

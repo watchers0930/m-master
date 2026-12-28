@@ -1,5 +1,5 @@
 // app/(dashboard)/seo-audit/components/CheckProvenance.tsx
-// 체크 1개의 판정 출처·충돌·미확인 사유·표본·관측 근거 표시(minteq 설계 §2.2 SeoCheckResult 선택 필드).
+// 체크 1개의 판정 출처·충돌·미확인 사유·확인한 페이지·관측 근거 표시(minteq 설계 §2.2 SeoCheckResult 선택 필드).
 // 과거(v1) 행은 이 필드들이 없으므로 아무것도 그리지 않는다. 관측 문자열은 텍스트로만 렌더(설계 §6 XSS),
 // URL 은 http(s)일 때만 링크로 만든다.
 'use client';
@@ -18,7 +18,7 @@ export function ProvenanceChips({ c }: { c: SeoCheckResult }) {
         <span style={{ ...chip, color: 'var(--sub)', background: 'var(--n100)' }}>{CHECK_SOURCE_LABELS[c.source]}</span>
       )}
       {c.conflict && (
-        <span title="직접 확인과 공급자의 판정이 서로 다릅니다" style={{ ...chip, color: 'var(--amber-700)', background: 'var(--amber-100)', fontWeight: 700 }}>
+        <span title="사이트에 직접 접속해 확인한 결과와 외부 진단 도구의 판정이 서로 다릅니다" style={{ ...chip, color: 'var(--amber-700)', background: 'var(--amber-100)', fontWeight: 700 }}>
           출처 간 판정 다름
         </span>
       )}
@@ -26,7 +26,7 @@ export function ProvenanceChips({ c }: { c: SeoCheckResult }) {
   );
 }
 
-/** 행 아래 한 줄 요약: 미확인 사유·표본·주의 문구 */
+/** 행 아래 한 줄 요약: 미확인 사유·확인 수·주의 문구 */
 export function ProvenanceSummary({ c }: { c: SeoCheckResult }) {
   const finalObs = c.observations?.find((o) => o.source === c.source) ?? null;
   const reason = c.status === 'unknown' || c.status === 'fail' ? finalObs?.reason ?? null : null;
@@ -35,7 +35,7 @@ export function ProvenanceSummary({ c }: { c: SeoCheckResult }) {
   if (c.sample) {
     parts.push(`확인 ${c.sample.checked} · 실패 ${c.sample.failed} · 미확인 ${c.sample.unknown} (상한 ${c.sample.limit})`);
   } else if (c.unknownSamples && c.unknownSamples > 0) {
-    parts.push(`미확인 표본 ${c.unknownSamples}`);
+    parts.push(`확인하지 못한 페이지 ${c.unknownSamples}`);
   }
   if (parts.length === 0 && !c.note) return null;
   return (
@@ -73,15 +73,11 @@ function ObservationRow({ o }: { o: CheckObservation }) {
   );
 }
 
-/** 펼친 상세의 관측 근거 목록(직접·공급자 각각) */
+/** 관측 원본값 목록(직접 확인·외부 도구 각각). 제목과 접기는 CheckRow 가 맡는다 */
 export function ObservationList({ observations }: { observations: CheckObservation[] }) {
-  if (observations.length === 0) return null;
   return (
-    <div>
-      <p style={{ fontSize: 12, color: 'var(--sub)', marginBottom: 4 }}>관측 근거</p>
-      <ul style={{ margin: 0, paddingLeft: 16, display: 'flex', flexDirection: 'column', gap: 6 }}>
-        {observations.map((o, i) => <ObservationRow key={`${o.source}-${i}`} o={o} />)}
-      </ul>
-    </div>
+    <ul style={{ margin: 0, paddingLeft: 16, display: 'flex', flexDirection: 'column', gap: 6 }}>
+      {observations.map((o, i) => <ObservationRow key={`${o.source}-${i}`} o={o} />)}
+    </ul>
   );
 }

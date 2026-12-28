@@ -1,19 +1,20 @@
 // app/(dashboard)/seo-audit/hooks/use-seo-rankings.ts
-// 저장 순위 스냅샷 이력 조회(GET, 무과금) + 최대 10조합 순위 갱신(POST, 과금).
-// 설계 §6.6·§6.7. Labs·직접 SERP 는 source 로 구분(서버가 함께 반환).
+// 저장 순위 조회(GET ?view=, 무과금) + 최대 10조합 순위 갱신(POST, 과금).
+// latest = 현재 주제 키워드의 최신 관측, history = 최근 30일 기록(서버 기본 기간).
 'use client';
 
-import { useMutation, useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
-import { listRankings, refreshRankings, type ListRankingsParams, type RefreshRankingsBody } from '../api';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import type { Paginated, SeoLatestRankingPage, SeoRankingDTO } from '@/types/seo';
+import { listRankings, refreshRankings, type RankingView, type RefreshRankingsBody } from '../api';
+import { usePagedList } from './use-paged-list';
 import { invalidateSeoDomain } from './use-seo-audit';
 
-export function useRankings(params: Omit<ListRankingsParams, 'cursor'>, enabled = true) {
-  return useInfiniteQuery({
-    queryKey: ['seo', 'rankings', params],
-    initialPageParam: undefined as string | undefined,
-    queryFn: ({ pageParam }) => listRankings({ ...params, cursor: pageParam }),
-    getNextPageParam: (last) => last.nextCursor ?? undefined,
-    enabled: enabled && !!params.domainId,
+const PAGE_SIZE = 50;
+
+export function useRankings(domainId: string, view: RankingView, enabled = true) {
+  const params = { domainId, view, limit: PAGE_SIZE };
+  return usePagedList<SeoRankingDTO, Paginated<SeoRankingDTO> | SeoLatestRankingPage>({
+    section: 'rankings', params, enabled, fetchPage: (cursor) => listRankings({ ...params, cursor }),
   });
 }
 

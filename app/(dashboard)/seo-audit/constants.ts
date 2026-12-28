@@ -17,7 +17,8 @@ import type {
   ScoreView,
   SeoAuditDTO,
 } from '@/types/seo';
-import { scoreView } from '@/lib/seo/score-view';
+import { coveragePercent, scoreView } from '@/lib/seo/score-view';
+import { formatKst, formatKstDate } from '@/lib/utils/kst';
 
 /** 기본 시장 (lib/market 이 최종 소유 → UI 는 로컬 기본값만 사용) */
 export const DEFAULT_MARKET: Market = 'ko-KR';
@@ -69,14 +70,14 @@ export const CHECK_STATUS_META: Record<CheckStatus, { label: string; color: stri
   pass: { label: '통과', color: 'var(--green-700)', bg: 'var(--green-100)' },
   warning: { label: '주의', color: 'var(--amber-700)', bg: 'var(--amber-100)' },
   fail: { label: '실패', color: '#dc2626', bg: '#fee2e2' },
-  unknown: { label: '근거 부족', color: 'var(--sub)', bg: 'var(--n100)' },
+  unknown: { label: '미확인', color: 'var(--sub)', bg: 'var(--n100)' },
   not_applicable: { label: '해당 없음', color: 'var(--sub)', bg: 'var(--n100)' },
 };
 
 /** 순위 상태 (설계 §5.2). 범위 내 미발견 = rank null (0/101 금지). */
 export const RANK_STATUS_META: Record<RankStatus, { label: string; color: string }> = {
   ranked: { label: '순위 확인', color: 'var(--green-700)' },
-  not_found_in_range: { label: '범위 내 미발견', color: 'var(--amber-700)' },
+  not_found_in_range: { label: '확인한 범위에서 발견되지 않음', color: 'var(--amber-700)' },
   no_result: { label: '결과 없음', color: 'var(--sub)' },
   unsupported: { label: '미지원', color: 'var(--sub)' },
   failed: { label: '수집 실패', color: '#dc2626' },
@@ -85,8 +86,8 @@ export const RANK_STATUS_META: Record<RankStatus, { label: string; color: string
 
 /** 순위 출처 (Labs = 데이터베이스 발견, serp = 직접 SERP 관측) */
 export const SOURCE_LABELS: Record<RankSource, string> = {
-  serp: '직접 SERP',
-  labs: 'Labs 발견',
+  serp: '실제 검색 결과',
+  labs: 'Labs 데이터베이스',
 };
 
 /** 세부 작업(operation) 사람이 읽을 라벨 */
@@ -99,12 +100,16 @@ export const OPERATION_LABELS: Record<string, string> = {
   naver_volume: '네이버 수요',
   serp_google: 'Google 순위',
   serp_naver: '네이버 순위',
+  seo_direct: '사이트 직접 확인',
+  kw_difficulty: '키워드 난이도',
+  kw_ads: '광고 단가',
+  kw_demand: '월별 검색 수요',
 };
 
 /** 판정 출처 (minteq 설계 §2.2) */
 export const CHECK_SOURCE_LABELS: Record<CheckSource, string> = {
-  direct: '직접 확인',
-  provider: '공급자',
+  direct: '사이트에 직접 접속해 확인',
+  provider: '외부 진단 도구로 확인',
 };
 
 /** 직접 확인 unknown·fail 사유 → 사용자 문구 (minteq 설계 §2.2 DirectReason, 매핑은 프론트 소유) */
@@ -133,9 +138,22 @@ export function auditScoreView(a: Pick<SeoAuditDTO, 'technicalScore' | 'coverage
   return scoreView(a.technicalScore, a.coverage, toScoreVersion(a.scoreVersion));
 }
 
+/** 기술 결과가 있는 진단인지. 실패한 진단에도 체크 15개가 저장되므로 체크 개수로 판단하지 않는다(재설계 §0.1). */
+export function hasTechnicalResult(a: Pick<SeoAuditDTO, 'technicalScore'>): boolean {
+  return a.technicalScore !== null;
+}
+
+export const COVERAGE_LABEL = '확인할 수 있었던 항목 비율';
+
+/** 확인 비율 표시. 90% 경계를 넘어 보이지 않게 내림한다(coveragePercent). 없으면 '—'(0% 아님) */
+export function coverageText(coverage: number | null): string {
+  const percent = coveragePercent(coverage);
+  return percent === null ? '—' : `${percent}%`;
+}
+
 /** 판정 부족 문구 — 점수 숫자는 보이지 않는다. */
 export function insufficientText(coverage: number | null): string {
-  return coverage === null ? '판정 부족' : `판정 부족 (판정률 ${formatPercent(coverage)})`;
+  return coveragePercent(coverage) === null ? '판정 부족' : `판정 부족 (${COVERAGE_LABEL} ${coverageText(coverage)})`;
 }
 
 /** 비율(0~1 또는 null) → 표시 문자열. null 은 '—'(0% 아님). */
@@ -144,20 +162,9 @@ export function formatPercent(rate: number | null | undefined): string {
   return `${Math.round(rate * 100)}%`;
 }
 
-/** ISO 시각 → YYYY-MM-DD HH:MM (로컬) */
-export function formatDateTime(iso: string | null | undefined): string {
-  if (!iso) return '—';
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return '—';
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
-}
-
-/** ISO 시각 → YYYY-MM-DD */
-export function formatDate(iso: string | null | undefined): string {
-  if (!iso) return '—';
-  return iso.slice(0, 10);
-}
+/** 시각 표시는 모두 한국 시간. 구현은 컨설팅과 같은 함수 하나를 쓴다(없거나 해석할 수 없으면 '—'). */
+export const formatDateTime = formatKst;
+export const formatDate = formatKstDate;
 
 /** 관측 결과를 '오래됨'으로 표시하는 기준 일수 (설계 §5.2·§8: 신선도 구분) */
 export const STALE_DAYS = 30;

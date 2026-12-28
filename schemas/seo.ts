@@ -79,11 +79,13 @@ export const auditListSchema = z.strictObject({
   ...list,
   auditId: idSchema.optional(),
 });
+export const overviewSchema = z.strictObject({ domainId: idSchema });
 export const keywordListSchema = z.strictObject({
   ...list,
   engine: seoEngineSchema.optional(),
   market: marketSchema.optional(),
   search: z.string().max(200).optional(),
+  set: z.enum(["current", "previous"]).optional(),
 });
 const date = z
   .string()
@@ -99,11 +101,13 @@ export const rankingListSchema = z
   .strictObject({
     ...list,
     keywordId: idSchema.optional(),
+    view: z.enum(["history", "latest"]).optional(),
     engine: seoEngineSchema.optional(),
     device: z.enum(["desktop", "mobile"]).optional(),
     from: date.optional(),
     to: date.optional(),
   })
+  .refine((v) => v.view !== "latest" || (!v.keywordId && !v.from && !v.to))
   .transform((v) => {
     const to = v.to
       ? new Date(v.to.length === 10 ? `${v.to}T23:59:59.999Z` : v.to)

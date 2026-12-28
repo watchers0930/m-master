@@ -234,7 +234,7 @@ export function AuditRunPanel({ domainId, market, canWrite, resumable, selectedA
             <line x1="12" y1="9" x2="12" y2="13" /><line x1="12" y1="17" x2="12.01" y2="17" />
           </svg>
           <p style={{ fontSize: 11, color: 'var(--amber-700)' }}>
-            실행 시 외부 수집 비용이 발생하며 월 진단 한도에서 차감됩니다. 조회 화면은 과금되지 않습니다.
+            실행 시 외부 수집 비용이 발생하며 월 진단 한도에서 차감됩니다. 진행 중 실행을 재개해도 남은 작업의 수집 비용이 발생할 수 있습니다. 조회 화면은 과금되지 않습니다.
           </p>
         </div>
 

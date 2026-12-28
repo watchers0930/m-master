@@ -1,3 +1,4 @@
+import type { SourceFreshness } from "@/types/consulting-weekly";
 import type { Market } from "@/types/visibility"; // MARKETS 재사용
 
 export type SeoEngine = "google" | "naver";
@@ -118,6 +119,8 @@ export interface SeoRankingDTO {
   source: RankSource;
   sourceObservedAt: string | null; // Labs 기준 시각
   returnedRange: number | null;
+  requestedPages: number | null;
+  verdict: RankVerdict;
   capturedAt: string; // 수집 시각
 }
 
@@ -125,6 +128,17 @@ export interface Paginated<T> {
   items: T[];
   nextCursor: string | null;
 }
+
+export type SeoBlock<T> = { state: "ok"; data: T } | { state: "none" } | { state: "error" };
+export type RankVerdict = "inside" | "outside" | "unverified" | "inconclusive" | "labs";
+export interface TopicBasis { auditId: string; status: "completed" | "partial"; createdAt: string; completedAt: string | null; seedKeywords: string[] }
+export interface KeywordCounts { total: number; opportunities: number }
+export interface TechnicalOverview { auditId: string; scope: "full" | "technical"; mode: AuditMode | null; completedAt: string; crawledPages: number | null; requestedPages: number | null; score: ScoreView; counts: Record<CheckStatus, number> }
+export interface RankSummary { inside: number; outside: number; unverified: number; inconclusive: number; labsOnly: number; unmeasured: number; observedFrom: string | null; observedTo: string | null; checkedRange: { min: number; max: number } | null }
+export interface TopicOverview { basis: TopicBasis | null; newerAttempt: { auditId: string; status: "pending" | "failed"; at: string } | null; current: KeywordCounts | null; previous: KeywordCounts; rankings: SeoBlock<RankSummary> }
+export interface SeoOverviewDTO { domainId: string; market: Market; checkedAt: string; freshness: SourceFreshness; technical: SeoBlock<TechnicalOverview>; topic: SeoBlock<TopicOverview> }
+export interface SeoKeywordSetPage extends Paginated<SeoKeywordDTO> { basis: TopicBasis | null; counts: KeywordCounts | null }
+export interface SeoLatestRankingPage extends Paginated<SeoRankingDTO> { basis: TopicBasis | null }
 
 // 정기 재진단 1회 예상 비용(GET /api/seo/reaudit/quote, minteq 설계 §3.5). 읽기 전용 — 금액은 검증된 단가(estimate)로만 계산한다.
 export type ReauditQuoteStatus = "ok" | "no_base_audit" | "cost_unknown";

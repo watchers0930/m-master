@@ -5,7 +5,9 @@
 // 경로·메서드·요청/응답 형태는 설계 §6 을 정확히 따른다. runKey(UUID)는 호출부에서 생성해 전달.
 
 import type { DomainDTO, Market } from '@/types/visibility';
-import type { SeoAuditDTO, SeoKeywordDTO, SeoRankingDTO, SeoEngine, AuditMode, Paginated } from '@/types/seo';
+import type {
+  SeoAuditDTO, SeoKeywordSetPage, SeoLatestRankingPage, SeoOverviewDTO, SeoRankingDTO, SeoEngine, AuditMode, Paginated,
+} from '@/types/seo';
 
 /** 서버 에러 code 를 보존해 UI 분기(플랜/한도/충돌/예산 등)에 사용 */
 export class SeoApiError extends Error {
@@ -19,8 +21,12 @@ export class SeoApiError extends Error {
   }
 }
 
+const sessionExpired = () => new SeoApiError(401, 'unauthorized', '로그인이 만료되었습니다. 다시 로그인하세요.');
+
 async function request<T>(url: string, init?: RequestInit): Promise<T> {
   const res = await fetch(url, init);
+  // 미인증이면 미들웨어가 /login 으로 돌려보내 200 HTML 이 온다 — 빈 결과로 오인하지 않는다(재설계 §3.0)
+  if (res.redirected) throw sessionExpired();
   let json: unknown = null;
   try {
     json = await res.json();
@@ -33,7 +39,8 @@ async function request<T>(url: string, init?: RequestInit): Promise<T> {
     const message = body.error?.message ?? `요청 실패 (HTTP ${res.status})`;
     throw new SeoApiError(res.status, code, message);
   }
-  return body.data as T;
+  if (body.data === undefined) throw sessionExpired();
+  return body.data;
 }
 
 function jsonInit(method: string, payload: unknown): RequestInit {
@@ -42,6 +49,11 @@ function jsonInit(method: string, payload: unknown): RequestInit {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
   };
+}
+
+// ── 결과 요약 (GET /api/seo/overview) — 무과금. 일부 조회 실패는 200 + 해당 블록 state:'error' ──
+export async function getOverview(domainId: string): Promise<SeoOverviewDTO> {
+  return request<SeoOverviewDTO>(`/api/seo/overview?${new URLSearchParams({ domainId }).toString()}`);
 }
 
 // ── 신규 진단 / 동일 키 재요청 (POST /api/seo/audit) ───────────────
@@ -89,8 +101,10 @@ export async function resumeAudit(auditId: string): Promise<SeoAuditDTO> {
 }
 
 // ── 저장 키워드·수요·기회 (GET /api/seo/keywords) — 무과금 ────────
+export type KeywordSet = 'current' | 'previous';
 export interface ListKeywordsParams {
   domainId: string;
+  set: KeywordSet; // 현재 주제 / 이전 진단
   engine?: SeoEngine;
   market?: Market;
   search?: string; // ≤200자
@@ -98,14 +112,14 @@ export interface ListKeywordsParams {
   limit?: number; // 기본 50·최대 100
 }
 
-export async function listKeywords(p: ListKeywordsParams): Promise<Paginated<SeoKeywordDTO>> {
-  const qs = new URLSearchParams({ domainId: p.domainId });
+export async function listKeywords(p: ListKeywordsParams): Promise<SeoKeywordSetPage> {
+  const qs = new URLSearchParams({ domainId: p.domainId, set: p.set });
   if (p.engine) qs.set('engine', p.engine);
   if (p.market) qs.set('market', p.market);
   if (p.search) qs.set('search', p.search);
   if (p.cursor) qs.set('cursor', p.cursor);
   if (p.limit) qs.set('limit', String(p.limit));
-  return request<Paginated<SeoKeywordDTO>>(`/api/seo/keywords?${qs.toString()}`);
+  return request<SeoKeywordSetPage>(`/api/seo/keywords?${qs.toString()}`);
 }
 
 // ── bounded 리서치·볼륨 갱신 (POST /api/seo/keywords) — scope=research
@@ -120,8 +134,11 @@ export async function researchKeywords(body: ResearchKeywordsBody): Promise<SeoA
 }
 
 // ── 저장 스냅샷 이력 (GET /api/seo/rankings) — 무과금 ─────────────
+/** latest = 현재 주제 키워드의 최신 관측(기간 제한 없음) / history = 지난 기록. latest 에 keywordId·from·to 를 보내면 400 */
+export type RankingView = 'latest' | 'history';
 export interface ListRankingsParams {
   domainId: string;
+  view: RankingView;
   keywordId?: string;
   engine?: SeoEngine;
   device?: string;
@@ -131,8 +148,8 @@ export interface ListRankingsParams {
   limit?: number;
 }
 
-export async function listRankings(p: ListRankingsParams): Promise<Paginated<SeoRankingDTO>> {
-  const qs = new URLSearchParams({ domainId: p.domainId });
+export async function listRankings(p: ListRankingsParams): Promise<Paginated<SeoRankingDTO> | SeoLatestRankingPage> {
+  const qs = new URLSearchParams({ domainId: p.domainId, view: p.view });
   if (p.keywordId) qs.set('keywordId', p.keywordId);
   if (p.engine) qs.set('engine', p.engine);
   if (p.device) qs.set('device', p.device);
@@ -140,7 +157,7 @@ export async function listRankings(p: ListRankingsParams): Promise<Paginated<Seo
   if (p.to) qs.set('to', p.to);
   if (p.cursor) qs.set('cursor', p.cursor);
   if (p.limit) qs.set('limit', String(p.limit));
-  return request<Paginated<SeoRankingDTO>>(`/api/seo/rankings?${qs.toString()}`);
+  return request<Paginated<SeoRankingDTO> | SeoLatestRankingPage>(`/api/seo/rankings?${qs.toString()}`);
 }
 
 // ── 최대 10조합 순위 갱신 (POST /api/seo/rankings) — scope=ranking ─
@@ -193,4 +210,10 @@ export interface ReauditQuote {
 }
 export async function getReauditQuote(): Promise<ReauditQuote> {
   return request<ReauditQuote>('/api/seo/reaudit/quote');
+}
+
+/** 화면에 보일 오류 문구. 서버가 준 메시지는 그대로 전달한다 */
+export function errorText(err: unknown): string | null {
+  if (!err) return null;
+  return err instanceof Error ? err.message : '요청을 처리하지 못했습니다';
 }

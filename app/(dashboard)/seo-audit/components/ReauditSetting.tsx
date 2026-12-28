@@ -10,6 +10,7 @@ import { useState } from 'react';
 import { useSeoReaudit } from '../hooks/use-seo-reaudit';
 import { useReauditQuote } from '../hooks/use-reaudit-quote';
 import { ReauditQuoteTable, quoteHasUnknownCost } from './ReauditQuoteTable';
+import { SECTION_IDS } from '../hooks/use-run-section';
 import type { ReauditDays } from '../api';
 
 const OPTIONS: { value: ReauditDays; label: string }[] = [
@@ -48,7 +49,7 @@ export function ReauditSetting() {
   const quoteOpen = pending !== undefined || showQuote;
 
   return (
-    <div className="card" style={{ display: 'grid', gap: 10, padding: '16px 20px' }}>
+    <div id={SECTION_IDS.reaudit} tabIndex={-1} role="group" aria-label="정기 재진단 설정" className="card seo-target" style={{ display: 'grid', gap: 10, padding: '16px 20px' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
         <strong style={{ fontSize: 13.5 }}>정기 재진단</strong>
         <div role="radiogroup" aria-label="정기 재진단 주기" style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>

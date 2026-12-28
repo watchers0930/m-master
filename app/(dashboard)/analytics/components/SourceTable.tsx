@@ -8,9 +8,8 @@ import { QueryArea, type QueryLike } from './DataBlockState';
 import { SectionCard } from './SectionCard';
 import { ShareBar } from './ShareBar';
 import { NOT_AVAILABLE, num, percent } from './performance-text';
+import { SOURCES_BEFORE_UTM as BEFORE_UTM, SOURCES_PARTIAL as PARTIAL } from '@/lib/marketing-performance/text';
 
-const BEFORE_UTM = 'UTM 도입(2026-12-16) 전의 광고·블로그 유입은 검색이나 기타로 잡혔을 수 있습니다';
-const PARTIAL = '부분 집계입니다. 출처별 합계가 전체와 다를 수 있습니다';
 
 const left = { padding: '8px 6px', textAlign: 'left' } as const;
 const right = { padding: '8px 6px', textAlign: 'right' } as const;

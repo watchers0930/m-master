@@ -82,7 +82,7 @@ export function AuditStatus({ audit, pollExhausted, onManualCheck, manualCheckin
 
         {audit.status === 'partial' && (
           <p role="status" style={{ fontSize: 11.5, color: 'var(--amber-700)' }}>
-            일부 작업만 완료되었습니다. 성공한 결과는 아래에 표시되며, 실패·미확인 작업은 재개할 수 있습니다.
+            일부 작업만 완료되었습니다. 성공한 결과는 위 요약과 표에 반영되며, 실패·미확인 작업은 재개할 수 있습니다.
           </p>
         )}
 

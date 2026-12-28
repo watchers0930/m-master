@@ -1,19 +1,20 @@
 // app/(dashboard)/seo-audit/hooks/use-seo-keywords.ts
-// 저장 키워드·수요·기회 조회(GET, 무과금) + bounded 리서치 실행(POST, 과금).
-// 설계 §6.4·§6.5. 조회는 필터 범위 일괄(keyset) — 키워드마다 별도 최신 Ranking 조회 금지.
+// 저장 키워드·수요·기회 조회(GET ?set=, 무과금) + bounded 리서치 실행(POST, 과금).
+// 조회는 필터 범위 일괄(keyset) — 키워드마다 별도 최신 Ranking 조회 금지.
 'use client';
 
-import { useMutation, useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
-import { listKeywords, researchKeywords, type ListKeywordsParams, type ResearchKeywordsBody } from '../api';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import type { SeoKeywordDTO, SeoKeywordSetPage } from '@/types/seo';
+import { listKeywords, researchKeywords, type KeywordSet, type ResearchKeywordsBody } from '../api';
+import { usePagedList } from './use-paged-list';
 import { invalidateSeoDomain } from './use-seo-audit';
 
-export function useKeywords(params: Omit<ListKeywordsParams, 'cursor'>, enabled = true) {
-  return useInfiniteQuery({
-    queryKey: ['seo', 'keywords', params],
-    initialPageParam: undefined as string | undefined,
-    queryFn: ({ pageParam }) => listKeywords({ ...params, cursor: pageParam }),
-    getNextPageParam: (last) => last.nextCursor ?? undefined,
-    enabled: enabled && !!params.domainId,
+const PAGE_SIZE = 50;
+
+export function useKeywords(domainId: string, set: KeywordSet, enabled = true) {
+  const params = { domainId, set, limit: PAGE_SIZE };
+  return usePagedList<SeoKeywordDTO, SeoKeywordSetPage>({
+    section: 'keywords', params, enabled, fetchPage: (cursor) => listKeywords({ ...params, cursor }),
   });
 }
 

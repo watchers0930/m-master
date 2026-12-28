@@ -11,6 +11,10 @@ import { after, decodeCursor, encodeCursor } from "./pagination";
 import { isOpportunity } from "./keywords";
 import { object, checkpointSchema } from "./adapters/types";
 import { publicFailReason } from "./messages";
+import { VisibilityError } from "@/lib/visibility/http";
+import { topicScope, keywordCounts } from "./topic-scope";
+import { latestRankings } from "./latest-rankings";
+import { rankVerdict } from "./rank-evidence";
 const auditSelect = {
   id: true,
   domainId: true,
@@ -116,12 +120,17 @@ export async function listKeywords(
   ownerId: string,
   input: z.infer<typeof keywordListSchema>,
 ) {
-  await ownedDomain(ownerId, input.domainId);
-  const { cursor, limit, search, ...filter } = input,
-    bound = { ownerId, ...filter, search };
+  const domain = await ownedDomain(ownerId, input.domainId);
+  const { cursor, limit, search, set, ...filter } = input;
+  if (set && input.market && input.market !== domain.market) throw new VisibilityError("bad_request", "시장이 일치하지 않습니다.", 400);
+  const scope = set ? await topicScope(ownerId, input.domainId, domain.market) : null;
+  const selected = scope && set ? scope[set] : null;
+  const bound = set ? { ownerId, domainId: input.domainId, market: domain.market, set, basis: scope?.basis?.auditId ?? null, engine: input.engine, search } : { ownerId, ...filter, search };
+  const countRows = set && !cursor && (set !== "current" || scope?.basis) ? await prisma.seoKeyword.findMany({ where: { domainId: input.domainId, domain: { ownerId }, market: domain.market, id: { in: selected?.map(k => k.id) ?? [] }, engine: input.engine, ...(search ? { keyword: { contains: search, mode: "insensitive" as const } } : {}) }, select: { searchVolume: true, rank: true, rankStatus: true } }) : null;
   const rows = await prisma.seoKeyword.findMany({
     where: {
       ...filter,
+      ...(set ? { market: domain.market, id: { in: selected?.map(k => k.id) ?? [] } } : {}),
       domain: { ownerId },
       ...(search
         ? { keyword: { contains: search, mode: "insensitive" as const } }
@@ -170,13 +179,22 @@ export async function listKeywords(
       rows.length > limit && last
         ? encodeCursor(last.createdAt, last.id, bound)
         : null,
+    ...(set ? { basis: scope?.basis ?? null, counts: countRows ? keywordCounts(countRows) : null } : {}),
   };
 }
 export async function listRankings(
   ownerId: string,
   input: z.infer<typeof rankingListSchema>,
 ) {
-  await ownedDomain(ownerId, input.domainId);
+  const domain = await ownedDomain(ownerId, input.domainId);
+  if (input.view === "latest") {
+    const scope = await topicScope(ownerId, input.domainId, domain.market);
+    const bound = { ownerId, domainId: input.domainId, market: domain.market, view: "latest", basis: scope.basis?.auditId ?? null, engine: input.engine, device: input.device };
+    const cursor = decodeCursor(input.cursor, bound);
+    const rows = await latestRankings(ownerId, input.domainId, domain.market, scope.current.map(k => k.id), { engine: input.engine, device: input.device, cursor, limit: input.limit });
+    const items = rows.slice(0, input.limit), last = items.at(-1);
+    return { items, basis: scope.basis, nextCursor: rows.length > input.limit && last ? encodeCursor(new Date(last.capturedAt), last.id, bound) : null };
+  }
   if (
     input.keywordId &&
     !(await prisma.seoKeyword.findFirst({
@@ -189,7 +207,8 @@ export async function listRankings(
     }))
   )
     notFound();
-  const { cursor, limit, domainId, from, to, ...filter } = input;
+  const { cursor, limit, domainId, from, to } = input;
+  const filter = { keywordId: input.keywordId, engine: input.engine, device: input.device };
   // Include full timestamps so a cursor cannot be reused with a different intra-day range.
   const bound = {
     ownerId,
@@ -221,6 +240,7 @@ export async function listRankings(
       source: true,
       sourceObservedAt: true,
       returnedRange: true,
+      requestedPages: true,
       capturedAt: true,
     },
     orderBy: [{ capturedAt: "desc" }, { id: "asc" }],
@@ -237,6 +257,7 @@ export async function listRankings(
         engine: r.engine as SeoRankingDTO["engine"],
         status: r.status as SeoRankingDTO["status"],
         source: r.source as SeoRankingDTO["source"],
+        verdict: rankVerdict({ ...r, source: r.source as SeoRankingDTO["source"], status: r.status as SeoRankingDTO["status"] }),
         sourceObservedAt: r.sourceObservedAt?.toISOString() ?? null,
         capturedAt: r.capturedAt.toISOString(),
       }),

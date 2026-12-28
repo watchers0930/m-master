@@ -28,16 +28,16 @@ import {
 const MAX_POLLS = 10;
 const POLL_MS = 5000;
 
-type SeoSection = 'audits' | 'keywords' | 'rankings' | 'audit-detail';
+type SeoSection = 'overview' | 'audits' | 'keywords' | 'rankings' | 'audit-detail';
 
 /**
  * 특정 도메인의 조회 캐시만 무효화한다(무관한 도메인 재조회 방지, 리뷰 지적 8).
- * 키 구조: audits/audit-detail=['seo',section,domainId,...], keywords/rankings=['seo',section,{domainId,...}].
+ * 키 구조: overview/audits/audit-detail=['seo',section,domainId,...], keywords/rankings=['seo',section,{domainId,...}].
  */
 export function invalidateSeoDomain(
   qc: QueryClient,
   domainId: string,
-  sections: SeoSection[] = ['audits', 'keywords', 'rankings', 'audit-detail'],
+  sections: SeoSection[] = ['overview', 'audits', 'keywords', 'rankings', 'audit-detail'],
 ) {
   for (const section of sections) {
     qc.invalidateQueries({
@@ -63,6 +63,17 @@ export function useAuditHistory(domainId: string | null, limit = 50) {
   });
 }
 
+const auditDetailQuery = (domainId: string | null, auditId: string | null) => ({
+  queryKey: ['seo', 'audit-detail', domainId, auditId],
+  queryFn: () => fetchAuditDetail(domainId as string, auditId as string),
+  enabled: !!domainId && !!auditId,
+});
+
+/** 기술 상세용 단건 조회 — 진행 상태 쪽(useAuditDetail)과 캐시를 공유하고 폴링하지 않는다(재설계 §5.2). */
+export function useAuditSnapshot(domainId: string | null, auditId: string | null) {
+  return useQuery(auditDetailQuery(domainId, auditId));
+}
+
 export interface UseAuditDetailResult {
   query: UseQueryResult<SeoAuditDTO, Error>;
   /** pending 폴링이 상한에 도달해 자동 갱신이 멈춘 상태(수동 확인 안내) */
@@ -86,9 +97,7 @@ export function useAuditDetail(domainId: string | null, auditId: string | null):
   }, [auditId]);
 
   const query = useQuery({
-    queryKey: ['seo', 'audit-detail', domainId, auditId],
-    queryFn: () => fetchAuditDetail(domainId as string, auditId as string),
-    enabled: !!domainId && !!auditId,
+    ...auditDetailQuery(domainId, auditId),
     // 상태 변화·옵션 갱신이 아니라 타이머로만 재요청. 카운트는 여기서 '세지 않는다'(순수 함수).
     refetchInterval: (q) => {
       if (q.state.data?.status !== 'pending') return false;
@@ -118,7 +127,7 @@ export function useAuditDetail(domainId: string | null, auditId: string | null):
       setPollCount(0);
     }
     if (prev === 'pending' && status && status !== 'pending' && domainId) {
-      invalidateSeoDomain(qc, domainId, ['audits', 'keywords', 'rankings']);
+      invalidateSeoDomain(qc, domainId, ['overview', 'audits', 'keywords', 'rankings']);
     }
     prevStatus.current = status;
   }, [status, domainId, qc]);
