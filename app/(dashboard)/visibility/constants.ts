@@ -44,18 +44,15 @@ export const FREQUENCY_LABELS: Record<Frequency, string> = {
 
 export const STATUS_META: Record<SnapshotStatus, { label: string; color: string; bg: string }> = {
   ok: { label: '수집 완료', color: 'var(--green-700)', bg: 'var(--green-100)' },
-  no_result: { label: '결과 없음', color: 'var(--sub)', bg: 'var(--n100)' },
+  no_result: { label: 'AI 답변 없음', color: 'var(--sub)', bg: 'var(--n100)' },
   failed: { label: '수집 실패', color: '#dc2626', bg: '#fee2e2' },
   pending: { label: '판정 대기', color: 'var(--amber-700)', bg: 'var(--amber-100)' },
 };
 
-/** 비율(0~1 또는 null) → 표시 문자열. null 은 '데이터 없음'(0% 아님, 설계 §3.8·§4.5). */
+/** 비율(0~1 또는 null) → 표시 문자열. null 은 0%가 아니라 '—'. 0·100%로 반올림돼 '없음·전부'로 읽히는 값은 따로 적는다. */
 export function formatRate(rate: number | null): string {
   if (rate === null || rate === undefined) return '—';
+  if (rate > 0 && rate < 0.01) return '1% 미만';
+  if (rate > 0.99 && rate < 1) return '99% 초과';
   return `${(rate * 100).toFixed(0)}%`;
-}
-
-/** ISO 날짜 문자열 → YYYY-MM-DD */
-export function toDateInput(iso: string): string {
-  return iso.slice(0, 10);
 }

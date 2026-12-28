@@ -1,0 +1,33 @@
+/* AI 가시성 화면 배치. 색·카드·버튼은 dashboard.css 공용 규칙을 쓴다 */
+/* 폭은 화면이 아니라 본문 기준. 페이지 전체에 걸면 질문 입력 모달(position: fixed)의 기준이 바뀔 수 있어 필요한 영역에만 건다 */
+.vis-host { container-type: inline-size; }
+.vis-page { display: flex; flex-direction: column; gap: 14px; }
+.vis-groups { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr)); gap: 10px; }
+.vis-group { border: 1px solid var(--border); border-radius: 8px; padding: 12px; min-width: 0; }
+.vis-sources { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; align-items: start; }
+@container (min-width: 900px) {
+  .vis-sources { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); }
+}
+.vis-tag { font-size: 11px; font-weight: 700; border-radius: 4px; padding: 1px 6px; white-space: nowrap; color: var(--sub); background: var(--n100); }
+.vis-tag-zero { color: var(--amber-700); background: var(--amber-100); }
+.vis-tag-own { color: var(--blue-600); background: var(--blue-100); }
+
+/* 표 — 가로 스크롤, 첫 열 고정 */
+.vis-scroll { overflow-x: auto; }
+.vis-scroll:focus-visible { outline: 2px solid var(--blue-400); outline-offset: -2px; }
+.vis-table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 12px; color: var(--text); }
+.vis-table th, .vis-table td { padding: 9px 12px; text-align: left; vertical-align: top; border-bottom: 1px solid var(--border2); overflow-wrap: anywhere; }
+.vis-table thead th { font-weight: 600; color: var(--sub); background: var(--n50); }
+.vis-table .vis-num { text-align: right; white-space: nowrap; }
+.vis-matrix th, .vis-matrix td { min-width: 128px; }
+.vis-matrix .vis-first { position: sticky; left: 0; z-index: 1; width: 280px; min-width: 280px; background: var(--surface); border-right: 1px solid var(--border); font-weight: 600; }
+.vis-matrix thead .vis-first, .vis-matrix .vis-group-row th { background: var(--n50); }
+.vis-matrix .vis-group-row th { font-weight: 700; }
+.vis-matrix .vis-group-row span { position: sticky; left: 12px; }
+.vis-matrix .vis-zero > * { background: #fffbeb; }
+.vis-matrix tfoot th, .vis-matrix tfoot td { background: var(--n50); font-weight: 600; }
+.vis-matrix tfoot .vis-first { background: var(--n50); }
+@container (max-width: 640px) {
+  .vis-matrix .vis-first { width: 150px; min-width: 150px; }
+  .vis-matrix th, .vis-matrix td { min-width: 112px; padding: 8px; }
+}

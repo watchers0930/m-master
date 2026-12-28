@@ -1,3 +1,5 @@
+/* eslint-disable @typescript-eslint/no-require-imports -- Node CommonJS test harness. */
+/* global require, process, console */
 // Disposable embedded PostgreSQL only; install @electric-sql/pglite separately or set PGLITE_MODULE.
 process.env.TZ = "UTC";
 require(process.cwd() + '/lib/visibility/__tests__/register.cjs');
@@ -32,6 +34,7 @@ const assert = require('node:assert/strict');
  assert.equal((await pg.query('SELECT count(*)::int AS n FROM visibility_snapshots')).rows[0].n,4);
  const filter = dataSchema.parse({ from:'2026-10-18',to:'2026-10-20',citationLimit:1 });
  const first = await visibilityData('owner',filter);
+ assert.deepEqual(Object.keys(first).sort(), ['citations','competitors','engines','filters','nextCitationCursor','totalValidSamples','trend']);
  assert.equal(first.engines[0].validSamples,1);
  assert.equal(first.engines[0].citationValidSamples,2);
  assert.equal(first.engines[0].unresolvableCount,2);
@@ -39,6 +42,7 @@ const assert = require('node:assert/strict');
  assert.equal(first.engines[0].citationRate,0.5);
  assert.equal(first.citations.length,1);
  assert.equal(first.citations[0].isOwnDomain,true);
+ assert.equal(first.citations[0].url,'https://old.example/a');
  assert.equal(first.competitors[0].mentionRate,1);
  assert.equal(first.trend.length,2);
  assert.ok(first.nextCitationCursor);

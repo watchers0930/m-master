@@ -19,6 +19,7 @@ export interface VisibilityQueryDTO {
   active: boolean;
   createdAt: string; // ISO8601 (UTC)
   lastCapturedAt: string | null;
+  captureReserve: { totalKrw: number; byEngine: { engine: EngineId; krw: number }[] };
 }
 
 export interface DomainDTO {

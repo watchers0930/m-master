@@ -3,8 +3,8 @@ import { domainCreateSchema, domainListSchema } from "@/schemas/visibility";
 import { listDomains, createDomain } from "@/lib/visibility/domains";
 export async function GET(request: Request) {
   return authenticated(async (ownerId) => {
-    const { limit } = domainListSchema.parse(queryParams(request));
-    return jsonOk(await listDomains(ownerId, limit));
+    const { limit, id } = domainListSchema.parse(queryParams(request));
+    return jsonOk(await listDomains(ownerId, limit, id));
   });
 }
 export async function POST(request: Request) {

@@ -30,10 +30,10 @@ function dto(row: {
     createdAt: row.createdAt.toISOString(),
   };
 }
-export async function listDomains(ownerId: string, limit: number) {
+export async function listDomains(ownerId: string, limit: number, id?: string) {
   return (
     await prisma.domain.findMany({
-      where: { ownerId },
+      where: { ownerId, ...(id ? { id } : {}) },
       select,
       orderBy: [{ createdAt: "desc" }, { id: "asc" }],
       take: limit,

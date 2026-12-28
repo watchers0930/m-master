@@ -26,7 +26,7 @@ export function useVisibilityQueries(params: ListQueriesParams = {}, enabled = t
 }
 
 /**
- * 질문 변경 후 질문 목록·집계만 갱신한다.
+ * 질문 변경·수집 후 질문 목록·요약·인용만 갱신한다.
  * 도메인 목록(['visibility','domains'])은 이 작업으로 바뀌지 않으므로 무효화하지 않는다(LOW9).
  * 도메인은 생성 성공 시 use-domains 에서만 자체 무효화한다.
  */
@@ -34,7 +34,8 @@ function useInvalidateVisibility() {
   const qc = useQueryClient();
   return () => {
     qc.invalidateQueries({ queryKey: ['visibility', 'queries'] });
-    qc.invalidateQueries({ queryKey: ['visibility', 'data'] });
+    qc.invalidateQueries({ queryKey: ['visibility', 'overview'] });
+    qc.invalidateQueries({ queryKey: ['visibility', 'citations'] });
   };
 }
 

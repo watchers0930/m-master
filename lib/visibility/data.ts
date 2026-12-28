@@ -7,32 +7,15 @@ import type { CitationItem, CompetitorScore, VisibilityDataResponse } from "@/ty
 import { citationHost } from "./normalize";
 import { encodeCursor } from "./cursor";
 import { utcTimestamp } from "@/lib/sql-time";
+import { filteredSamples, sampleFacts } from "./sample-sql";
 const rate = (n: number, d: number) => d ? n / d : null;
 type Counts = { engine: string; day: string | null; valid: number; citationValid: number; mentioned: number; cited: number; unresolved: number; failed: number; latest: Date };
 export async function visibilityData(ownerId: string, filter: z.infer<typeof dataSchema>, db: Pick<Prisma.TransactionClient, "$queryRaw"> = prisma): Promise<VisibilityDataResponse> {
   const { market, queryId, domainId, engine, from, to, citationLimit, citationCursor } = filter;
   // All sample facts and denominators stay in PostgreSQL; no snapshot/mention hydration.
-  const base = Prisma.sql`WITH filtered AS (
-    SELECT s.*, CASE WHEN s.capture_config IS NULL THEN d.url ELSE s.capture_config->>'domain' END AS captured_domain
-    FROM visibility_snapshots s JOIN visibility_queries q ON q.id = s.query_id
-    LEFT JOIN domains d ON d.id=q.domain_id
-    WHERE q.owner_id = ${ownerId}
-      AND COALESCE(s.capture_config->>'market', q.market) = ${market}
-      AND s.captured_at >= ${utcTimestamp(from)} AND s.captured_at <= ${utcTimestamp(to)}
-      ${queryId ? Prisma.sql`AND q.id = ${queryId}` : Prisma.empty}
-      ${domainId ? Prisma.sql`AND (CASE WHEN s.capture_config IS NULL THEN q.domain_id ELSE s.capture_config->>'domainId' END) = ${domainId}` : Prisma.empty}
-      ${engine ? Prisma.sql`AND s.engine = ${engine}` : Prisma.empty}
-  )`;
+  const base = filteredSamples(ownerId, { market, queryId, domainId, engine, from, to });
   const [counts, competitors, page] = await Promise.all([
-    db.$queryRaw<Counts[]>(Prisma.sql`${base}, facts AS (
-      SELECT s.id, s.engine, s.captured_at, s.status, s.fail_reason,
-        s.status = 'ok' AND EXISTS (SELECT 1 FROM visibility_mentions m WHERE m.snapshot_id=s.id AND m.subject='brand')
-          AND NOT EXISTS (SELECT 1 FROM visibility_mentions m WHERE m.snapshot_id=s.id AND m.subject='brand' AND NOT m.resolvable) AS valid,
-        s.status = 'ok' AND EXISTS (SELECT 1 FROM visibility_mentions m WHERE m.snapshot_id=s.id AND m.subject='domain' AND m.resolvable) AS cv,
-        EXISTS (SELECT 1 FROM visibility_mentions m WHERE m.snapshot_id=s.id AND m.subject='brand' AND m.mentioned) AS mentioned,
-        EXISTS (SELECT 1 FROM visibility_mentions m WHERE m.snapshot_id=s.id AND m.subject='domain' AND m.resolvable AND m.cited) AS cited
-      FROM filtered s
-    ) SELECT engine, to_char(captured_at, 'YYYY-MM-DD') AS day,
+    db.$queryRaw<Counts[]>(Prisma.sql`${base}${sampleFacts} SELECT engine, to_char(captured_at, 'YYYY-MM-DD') AS day,
       (count(*) FILTER (WHERE valid))::int AS valid,
       (count(*) FILTER (WHERE cv))::int AS "citationValid",
       (count(*) FILTER (WHERE valid AND mentioned))::int AS mentioned,

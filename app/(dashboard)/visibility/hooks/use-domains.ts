@@ -3,13 +3,22 @@
 'use client';
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { listDomains, createDomain, type CreateDomainBody } from '../api';
+import { listDomains, findDomain, createDomain, type CreateDomainBody } from '../api';
 
 export function useDomains(enabled = true) {
   return useQuery({
     queryKey: ['visibility', 'domains'],
     queryFn: () => listDomains(),
     enabled,
+  });
+}
+
+/** 딥링크 도메인이 꽉 찬 목록(상한)에 없을 때만 아이디로 한 번 더 확인한다 */
+export function useDomainById(id: string | null, enabled: boolean) {
+  return useQuery({
+    queryKey: ['visibility', 'domain', id],
+    queryFn: () => findDomain(id as string),
+    enabled: enabled && !!id,
   });
 }
 

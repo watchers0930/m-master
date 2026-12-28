@@ -3,6 +3,13 @@
 Contract: `docs/02-design/features/minteq.design.md`. All API inputs are validated
 in `schemas/visibility.ts`; public DTOs live in `types/visibility.ts`.
 
+The visibility dashboard read contract is `docs/02-design/features/visibility-redesign.design.md`.
+`GET /api/visibility/overview` serves KST-scoped aggregates; `GET /api/visibility/citations`
+uses a filter-bound descending cursor. Both authenticate and check ownership. Shared sample
+predicates in `sample-sql.ts` also serve `visibilityData`, whose legacy ascending citation
+order remains in use by consulting and marketing performance. Query management includes
+per-query capture reservations and first-page 30-day provider-cost averages.
+
 ## Deployment prerequisites
 
 1. Apply `prisma/manual-migrations/20261019_minteq_visibility.sql` to a test database

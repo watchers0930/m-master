@@ -1,178 +1,115 @@
 'use client';
 
 // app/(dashboard)/visibility/page.tsx
-// AI 가시성 추적 대시보드 — 패칭·조립만 (≤500줄). 표시=components/, 패칭·상태=hooks/.
-// 설계 §1.2·§3.8 계약을 따르며 알고리즘은 포함하지 않는다.
+// AI 가시성 — 화면 순서와 조합만 담당한다(조회·범위는 hooks, 판정·집계는 서버).
+// 순서: 필터·범위 → 판정과 AI 유입 → 질문별 표 → 출처와 할 일 → 경쟁사·추세·인용 상세 → 수집 관리
 
-import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
-import Link from 'next/link';
-import { useSearchParams } from 'next/navigation';
-import { DEFAULT_MARKET, MARKET_LABELS } from './constants';
-import { VisibilityGate } from './components/VisibilityGate';
-import { VisibilityFilters, type FiltersState } from './components/VisibilityFilters';
-import { EngineBreakdown } from './components/EngineBreakdown';
-import { SovTrendChart } from './components/SovTrendChart';
+import { Suspense, useState } from 'react';
+import './visibility.css';
+import { CollapsibleSection } from '../components/CollapsibleSection';
+import { QueryArea } from '../analytics/components/DataBlockState';
+import { kstToday } from '../analytics/components/performance-text';
+import { AiInflowCard } from './components/AiInflowCard';
+import { CitationList } from './components/CitationList';
 import { CompetitorCompare } from './components/CompetitorCompare';
-import { CitationSources } from './components/CitationSources';
+import { NextAction } from './components/NextAction';
+import { QueryListNotice } from './components/QueryListNotice';
 import { QueryManager } from './components/QueryManager';
-import { useDomains } from './hooks/use-domains';
-import { useVisibilityQueries } from './hooks/use-visibility-queries';
-import { useVisibilityData } from './hooks/use-visibility-data';
-
-/** 최근 N일 기간 (YYYY-MM-DD) */
-function recentRange(days: number): { from: string; to: string } {
-  const to = new Date();
-  const from = new Date();
-  from.setDate(to.getDate() - days);
-  const fmt = (d: Date) => d.toISOString().slice(0, 10);
-  return { from: fmt(from), to: fmt(to) };
-}
-
-function Kpi({ label, value, sub }: { label: string; value: string; sub?: string }) {
-  return (
-    <div className="kpi-card" style={{ paddingLeft: 14 }}>
-      <div className="kpi-body" style={{ justifyContent: 'space-between' }}>
-        <span className="kpi-label">{label}</span>
-        <span style={{ textAlign: 'right' }}>
-          <span className="kpi-val">{value}</span>
-          {sub && <span style={{ display: 'block', fontSize: 12, color: 'var(--sub)' }}>{sub}</span>}
-        </span>
-      </div>
-    </div>
-  );
-}
+import { QuestionTable } from './components/QuestionTable';
+import { ScopeNotice } from './components/ScopeNotice';
+import { SourceRanking } from './components/SourceRanking';
+import { SovTrendChart } from './components/SovTrendChart';
+import { VerdictSection } from './components/VerdictSection';
+import { VisibilityFilters } from './components/VisibilityFilters';
+import { VisibilityGate } from './components/VisibilityGate';
+import { useQuestionList } from './hooks/use-question-list';
+import { useVisibilityOverview } from './hooks/use-visibility-overview';
+import { useVisibilityScope } from './hooks/use-visibility-scope';
+import { extendToToday, inflowPeriod } from './visibility-text';
 
 function VisibilityPageInner() {
-  const initialRange = useMemo(() => recentRange(30), []);
-  const [filters, setFilters] = useState<FiltersState>({
-    market: DEFAULT_MARKET,
-    from: initialRange.from,
-    to: initialRange.to,
-    queryId: null,
-    engine: null,
-  });
+  const list = useQuestionList();
+  const scope = useVisibilityScope(list.queries, list.complete);
+  const { filters, domain } = scope;
+  const overviewQuery = useVisibilityOverview(filters, scope.ready);
+  // 도메인을 확인하는 동안에는 캐시에 남은 전체 범위 수치를 보여주지 않는다
+  const overview = scope.ready ? overviewQuery.data : undefined;
+  const area = {
+    data: overview,
+    error: scope.domainError ?? (scope.ready ? overviewQuery.error : null),
+    isFetching: scope.domainError ? scope.domainRetry.busy : overviewQuery.isFetching,
+    refetch: scope.domainError ? scope.domainRetry.run : overviewQuery.refetch,
+  };
+  // AI 유입은 요약과 서로 막지 않는다. 기간을 직접 골랐으면 첫 응답(실패 포함)까지만 기다린다
+  const showInflow = !!overview || (scope.ready && (!filters.range || overviewQuery.isFetched));
+  const inflow = inflowPeriod(overview?.filters, !!filters.range);
 
-  // 컨설팅 등 타 화면에서 넘어온 domainId 딥링크 — 소유 도메인과 대조해 질문 범위·시장을 좁힌다(지적 2).
-  const searchParams = useSearchParams();
-  const requestedDomainId = searchParams.get('domainId');
-  const domainsQuery = useDomains(!!requestedDomainId);
-  const scopedDomain = requestedDomainId
-    ? domainsQuery.data?.find((d) => d.id === requestedDomainId) ?? null
-    : null;
-  // 딥링크 ID 가 소유 목록에 없으면(미존재·타 소유자) 범위를 적용하지 않고 안내만 한다.
-  const deepLinkUnresolved = !!requestedDomainId && !domainsQuery.isPending && !scopedDomain;
-
-  // 질문 목록 (필터 드롭다운 + 질문 관리 공용 — react-query 캐시 공유)
-  const queriesQuery = useVisibilityQueries({ limit: 100 });
-  const queries = queriesQuery.data?.pages.flatMap((page) => page.data) ?? [];
-
-  // 딥링크 도메인으로 좁힌 질문 목록(집계 API 는 도메인 필터가 없어 질문 범위만 좁힌다 — 아래 안내로 명시).
-  const scopedQueries = scopedDomain ? queries.filter((q) => q.domainId === scopedDomain.id) : queries;
-
-  // 유효 딥링크면 시장 필터를 해당 도메인 시장으로 1회 맞춘다(이후 사용자의 수동 변경은 덮지 않음).
-  const appliedScopeRef = useRef(false);
-  useEffect(() => {
-    if (appliedScopeRef.current || !scopedDomain) return;
-    appliedScopeRef.current = true;
-    setFilters((f) => ({ ...f, market: scopedDomain.market, queryId: null }));
-  }, [scopedDomain]);
-
-  // 집계 데이터
-  const dataQuery = useVisibilityData({
-    market: filters.market,
-    from: filters.from,
-    to: filters.to,
-    queryId: filters.queryId,
-    engine: filters.engine,
-  });
-  const data = dataQuery.data;
-
-  // KPI 요약 (전체 엔진 평균 SoV — 표본 가중)
-  const summary = useMemo(() => {
-    if (!data) return null;
-    const withSamples = data.engines.filter((e) => e.validSamples > 0);
-    const totalMentioned = withSamples.reduce((a, e) => a + e.mentionedCount, 0);
-    const totalCited = withSamples.reduce((a, e) => a + e.citedCount, 0);
-    const denom = data.totalValidSamples;
-    return {
-      sov: denom > 0 ? `${Math.round((totalMentioned / denom) * 100)}%` : '데이터 없음',
-      citation: denom > 0 ? `${Math.round((totalCited / denom) * 100)}%` : '데이터 없음',
-      samples: denom,
-      engines: withSamples.length,
-    };
-  }, [data]);
+  const [ga4DomainId, setGa4DomainId] = useState<string | null>(null);
+  const [citationsOpen, setCitationsOpen] = useState(false);
+  const [manageOpen, setManageOpen] = useState<boolean | null>(null);
+  // 필터에서는 지금 범위에 맞는 질문이 나올 때까지, 수집 관리에서는 한 페이지씩 불러온다
+  const loadMoreInScope = () => { void list.loadMore(scope.inScope); };
+  const loadMore = () => { void list.loadMore(); };
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+    <div className="vis-page">
       <div>
-        <h1 style={{ fontSize: 16, fontWeight: 700, color: 'var(--text)' }}>AI 가시성 추적</h1>
-        <p style={{ fontSize: 12, color: 'var(--sub)', marginTop: 2 }}>
-          ChatGPT·AI Overviews·Perplexity·Gemini 답변에서 브랜드 노출·인용을 추적합니다
-        </p>
+        <h1 style={{ fontSize: 16, fontWeight: 700, color: 'var(--text)' }}>AI 가시성</h1>
+        <p style={{ fontSize: 12, color: 'var(--sub)', marginTop: 2 }}>AI가 어떤 질문에서 브랜드를 언급하고 인용하는지, 어디서 빠지는지 확인합니다</p>
       </div>
 
       <VisibilityGate>
-        {/* 딥링크 도메인 범위 안내 (지적 2) — 집계 KPI·차트는 시장 전체 기준임을 명시 */}
-        {scopedDomain && (
-          <div role="status" className="card" style={{ flexDirection: 'row', alignItems: 'center', gap: 10, padding: '10px 16px', flexWrap: 'wrap' }}>
-            <span style={{ fontSize: 11.5, color: 'var(--text)', flex: 1, minWidth: 220, lineHeight: 1.6 }}>
-              <strong>{scopedDomain.url}</strong> 도메인의 추적 질문 {scopedQueries.length}개로 좁혔습니다.
-              KPI·차트 집계는 시장({MARKET_LABELS[scopedDomain.market]}) 전체 기준입니다.
-            </span>
-            <Link href="/visibility" className="btn btn-ghost" style={{ padding: '4px 10px', flexShrink: 0 }}>전체 보기</Link>
-          </div>
-        )}
-        {deepLinkUnresolved && (
-          <div role="status" className="card" style={{ padding: '10px 16px' }}>
-            <span style={{ fontSize: 11.5, color: 'var(--sub)' }}>요청한 도메인을 찾을 수 없어 전체 기준으로 표시합니다.</span>
-          </div>
-        )}
-        {queriesQuery.hasNextPage && (
-          <button className="btn btn-ghost" disabled={queriesQuery.isFetchingNextPage} onClick={() => queriesQuery.fetchNextPage()}>
-            {queriesQuery.isFetchingNextPage ? '불러오는 중…' : '질문 더 보기'}
-          </button>
-        )}
-        <VisibilityFilters value={filters} queries={scopedQueries} onChange={setFilters} />
-
-        {/* KPI 요약 */}
-        <div className="kpi-row" style={{ gridTemplateColumns: 'repeat(4, 1fr)' }}>
-          <Kpi label="평균 노출 점유" value={summary?.sov ?? '—'} />
-          <Kpi label="평균 인용률" value={summary?.citation ?? '—'} />
-          <Kpi label="유효 표본" value={summary ? `${summary.samples}건` : '—'} />
-          <Kpi label="수집 엔진" value={summary ? `${summary.engines}개` : '—'} />
-        </div>
-
-        {/* 집계 로딩/에러/본문 */}
-        {dataQuery.isPending ? (
-          <div style={{ display: 'flex', justifyContent: 'center', padding: '40px 0' }}>
-            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="var(--blue-400)" strokeWidth="2" strokeLinecap="round" style={{ animation: 'spin 1s linear infinite' }}>
-              <path d="M21 12a9 9 0 11-6.219-8.56" />
-            </svg>
-          </div>
-        ) : dataQuery.error ? (
-          <div className="card" style={{ textAlign: 'center', padding: '36px 0' }}>
-            <p style={{ color: '#dc2626', fontSize: 12.5 }}>{(dataQuery.error as Error).message}</p>
-            <button type="button" className="btn btn-ghost" style={{ marginTop: 10 }} onClick={() => dataQuery.refetch()}>다시 시도</button>
-          </div>
-        ) : data ? (
-          <>
-            <SovTrendChart trend={data.trend} from={filters.from} to={filters.to} />
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
-              <EngineBreakdown engines={data.engines} />
-              <CompetitorCompare competitors={data.competitors} />
-            </div>
-            <CitationSources citations={data.citations} />
-          </>
-        ) : null}
-
-        {/* 질문 관리 */}
-        <QueryManager
-          queries={queries}
-          loading={queriesQuery.isPending}
-          error={queriesQuery.error ? (queriesQuery.error as Error).message : null}
-          defaultMarket={filters.market}
-          onRetry={() => queriesQuery.refetch()}
+        <VisibilityFilters
+          value={filters} range={filters.range ?? overview?.filters ?? null} customRange={!!filters.range}
+          queries={scope.scopedQueries} hasMore={list.hasMore} loadingMore={list.loadingMore} onLoadMore={loadMoreInScope}
+          notice={list.notice && <QueryListNotice notice={list.notice} onRefresh={list.refresh} onLoadMore={loadMoreInScope} />}
+          onChange={scope.update} onRangeChange={scope.setRange}
         />
+        <ScopeNotice
+          overview={overview} domainUrl={domain?.url ?? null} domainMissing={scope.domainMissing} queryText={scope.selectedQuery?.query ?? null}
+          onExtendToToday={(from) => scope.setRange(extendToToday(from, kstToday()))}
+        />
+
+        <QueryArea query={area}>{(data) => <VerdictSection verdict={data.verdict} groups={data.groups} />}</QueryArea>
+        {showInflow && (
+          <AiInflowCard
+            days={inflow.days} periodMatch={inflow.match}
+            domainId={domain?.id ?? null} ga4DomainId={ga4DomainId} onGa4DomainChange={setGa4DomainId}
+          />
+        )}
+
+        {overview && (
+          <>
+            <QuestionTable groups={overview.groups} engines={overview.engines} questions={overview.questions} questionsTruncated={overview.questionsTruncated} />
+            <div className="vis-host">
+              <div className="vis-sources">
+                <SourceRanking sources={overview.sources} />
+                <NextAction action={overview.action} />
+              </div>
+            </div>
+            <CompetitorCompare competitors={overview.competitors} />
+            <SovTrendChart trend={overview.trend} from={overview.filters.from} to={overview.filters.to} />
+            <CitationList
+              filters={{
+                market: overview.filters.market, queryId: overview.filters.queryId, domainId: overview.filters.domainId,
+                engine: overview.filters.engine, from: overview.filters.from, to: overview.filters.to,
+              }}
+              open={citationsOpen} onOpenChange={setCitationsOpen}
+            />
+          </>
+        )}
+
+        <CollapsibleSection
+          id="vis-manage" title="수집 관리" summary="추적 질문 추가·수정·즉시 수집"
+          open={manageOpen ?? (list.empty || !!list.error)} onOpenChange={setManageOpen}
+        >
+          <QueryManager
+            queries={list.queries} loading={list.loading} error={list.error?.message ?? null}
+            notice={list.notice} defaultMarket={filters.market} onRetry={list.refresh} engineCosts={list.engineCosts}
+            hasMore={list.hasMore} loadingMore={list.loadingMore} onLoadMore={loadMore}
+            onCreated={() => setManageOpen(true)} onDeleted={scope.forget}
+          />
+        </CollapsibleSection>
       </VisibilityGate>
     </div>
   );

@@ -1,24 +1,28 @@
 // app/(dashboard)/visibility/components/VisibilityFilters.tsx
-// 집계 필터 UI (시장·기간·질문·엔진). 상태는 page 가 소유하고 onChange 로 전달받음.
+// 조회 필터 UI (시장·질문·엔진·기간). 상태는 use-visibility-scope 가 소유한다.
 'use client';
 
-import { MARKETS, type EngineId, type Market } from '@/types/visibility';
-import type { VisibilityQueryDTO } from '@/types/visibility';
-import { ALL_ENGINES, ENGINE_LABELS, MARKET_LABELS } from '../constants';
+import type { ReactNode } from 'react';
+import { MARKETS, type EngineId, type Market, type VisibilityQueryDTO } from '@/types/visibility';
 import { MARKET_ENGINES } from '@/lib/market/constants';
-
-export interface FiltersState {
-  market: Market;
-  from: string;
-  to: string;
-  queryId: string | null;
-  engine: EngineId | null;
-}
+import type { ScopeFilters } from '../api';
+import { ALL_ENGINES, ENGINE_LABELS, MARKET_LABELS } from '../constants';
+import type { DateRange, FilterPatch } from '../hooks/use-visibility-scope';
+import { DateRangeFields } from './DateRangeFields';
 
 interface Props {
-  value: FiltersState;
+  value: ScopeFilters;
+  range: DateRange | null;
+  customRange: boolean;
   queries: VisibilityQueryDTO[];
-  onChange: (next: FiltersState) => void;
+  /** 아직 불러오지 않은 질문이 더 있는지 */
+  hasMore: boolean;
+  loadingMore: boolean;
+  onLoadMore: () => void;
+  /** 질문 목록을 못 불러왔을 때의 안내 */
+  notice: ReactNode;
+  onChange: (patch: FilterPatch) => void;
+  onRangeChange: (range: DateRange | null) => void;
 }
 
 const selectStyle: React.CSSProperties = {
@@ -34,18 +38,12 @@ const selectStyle: React.CSSProperties = {
 
 const labelStyle: React.CSSProperties = { fontSize: 12, color: 'var(--sub)', fontWeight: 600 };
 
-export function VisibilityFilters({ value, queries, onChange }: Props) {
-  const set = (patch: Partial<FiltersState>) => onChange({ ...value, ...patch });
-
+export function VisibilityFilters({ value, range, customRange, queries, hasMore, loadingMore, onLoadMore, notice, onChange, onRangeChange }: Props) {
   return (
     <div className="card" style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-end', gap: 12, padding: '12px 16px' }}>
       <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
         <span style={labelStyle}>시장</span>
-        <select style={selectStyle} value={value.market} onChange={(e) => {
-          const market = e.target.value as Market;
-          // 바꾼 시장이 지원하지 않는 엔진이 선택돼 있으면 '전체 엔진'으로 되돌린다
-          set({ market, ...(value.engine && !MARKET_ENGINES[market].includes(value.engine) ? { engine: null } : {}) });
-        }}>
+        <select style={selectStyle} value={value.market} onChange={(e) => onChange({ market: e.target.value as Market })}>
           {MARKETS.map((m) => (
             <option key={m} value={m}>{MARKET_LABELS[m]}</option>
           ))}
@@ -57,7 +55,7 @@ export function VisibilityFilters({ value, queries, onChange }: Props) {
         <select
           style={{ ...selectStyle, maxWidth: 220 }}
           value={value.queryId ?? ''}
-          onChange={(e) => set({ queryId: e.target.value || null })}
+          onChange={(e) => onChange({ queryId: e.target.value || null })}
         >
           <option value="">전체 질문</option>
           {queries.map((q) => (
@@ -65,13 +63,18 @@ export function VisibilityFilters({ value, queries, onChange }: Props) {
           ))}
         </select>
       </label>
+      {hasMore && (
+        <button type="button" className="btn btn-ghost" style={{ height: 32 }} disabled={loadingMore} title="최근에 추가한 질문부터 불러옵니다" onClick={onLoadMore}>
+          {loadingMore ? '불러오는 중…' : '질문 목록 더 불러오기'}
+        </button>
+      )}
 
       <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
         <span style={labelStyle}>엔진</span>
         <select
           style={selectStyle}
           value={value.engine ?? ''}
-          onChange={(e) => set({ engine: (e.target.value || null) as EngineId | null })}
+          onChange={(e) => onChange({ engine: (e.target.value || null) as EngineId | null })}
         >
           <option value="">전체 엔진</option>
           {ALL_ENGINES.filter((en) => MARKET_ENGINES[value.market].includes(en)).map((en) => (
@@ -80,15 +83,8 @@ export function VisibilityFilters({ value, queries, onChange }: Props) {
         </select>
       </label>
 
-      <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-        <span style={labelStyle}>시작일</span>
-        <input type="date" style={selectStyle} value={value.from} max={value.to} onChange={(e) => set({ from: e.target.value })} />
-      </label>
-
-      <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-        <span style={labelStyle}>종료일</span>
-        <input type="date" style={selectStyle} value={value.to} min={value.from} onChange={(e) => set({ to: e.target.value })} />
-      </label>
+      <DateRangeFields value={range} custom={customRange} inputStyle={selectStyle} labelStyle={labelStyle} onChange={onRangeChange} />
+      {notice && <div style={{ flexBasis: '100%' }}>{notice}</div>}
     </div>
   );
 }

@@ -3,27 +3,36 @@
 // 서버 에러 code(plan_limit·rate_limited·feature_forbidden 등)를 사람이 읽을 메시지로 표시.
 // 권한(HIGH1): 조회·수정·삭제·비활성화는 플랜 무관 허용. 생성·재활성·즉시 수집만 canWrite(starter+) 게이트.
 // 동시성(MED3): 행별 busy 맵 + mutateAsync try/finally 로 각 행의 진행·결과·잠금을 독립 보존.
-// 대량 목록(MED5): 클라이언트 검색 + 서버 상한(100) 정직 표기. (전체 커서 페이지네이션은 서버 계약 필요.)
+// 대량 목록(MED5): 불러온 질문 안에서 검색하고, 더 있으면 '질문 더 불러오기'로 잇는다. 한 줄 표시는 QueryRow.
 'use client';
 
 import { useMemo, useState } from 'react';
-import type { VisibilityQueryDTO, Market, EngineId } from '@/types/visibility';
-import { ENGINE_LABELS, FREQUENCY_LABELS, STATUS_META } from '../constants';
+import type { VisibilityQueryDTO, Market } from '@/types/visibility';
+import type { EngineCost } from '@/types/visibility-overview';
 import { VisibilityApiError, type SnapshotResultItem, type CreateQueryBody } from '../api';
 import { useCreateQuery, useUpdateQuery, useDeleteQuery, useCaptureSnapshot } from '../hooks/use-visibility-queries';
+import type { ListNotice } from '../hooks/use-question-list';
 import { useVisibilityAccess } from './VisibilityGate';
 import { QueryFormModal } from './QueryFormModal';
+import { QueryListNotice } from './QueryListNotice';
+import { QueryRow, WRITE_GATE_TITLE, type RowAction } from './QueryRow';
 
 interface Props {
   queries: VisibilityQueryDTO[];
   loading: boolean;
   error: string | null;
+  /** 목록은 있지만 새로 고침·추가 불러오기에 실패했을 때. 추가 실패는 누른 버튼 옆에, 나머지는 목록 위에 보인다 */
+  notice: ListNotice | null;
   defaultMarket: Market;
   onRetry: () => void;
+  engineCosts: EngineCost[] | null;
+  /** 아직 불러오지 않은 질문이 더 있는지 */
+  hasMore: boolean;
+  loadingMore: boolean;
+  onLoadMore: () => void;
+  onCreated: () => void;
+  onDeleted: (id: string) => void;
 }
-
-/** 서버 목록 상한(= schemas/visibility.ts queryList limit max). 이 수치에 도달하면 더 있을 수 있음을 알린다. */
-const WRITE_GATE_TITLE = 'Starter 플랜부터 사용할 수 있습니다';
 
 function msgOf(err: unknown): string {
   if (err instanceof VisibilityApiError) return err.message;
@@ -31,9 +40,7 @@ function msgOf(err: unknown): string {
   return '요청을 처리하지 못했습니다';
 }
 
-type RowAction = 'capture' | 'toggle' | 'delete';
-
-export function QueryManager({ queries, loading, error, defaultMarket, onRetry }: Props) {
+export function QueryManager({ queries, loading, error, notice, defaultMarket, onRetry, engineCosts, hasMore, loadingMore, onLoadMore, onCreated, onDeleted }: Props) {
   const { canWrite } = useVisibilityAccess();
   const createM = useCreateQuery();
   const updateM = useUpdateQuery();
@@ -68,7 +75,10 @@ export function QueryManager({ queries, loading, error, defaultMarket, onRetry }
     setFormError(null);
     try {
       if (editing) await updateM.mutateAsync({ id: editing.id, body });
-      else await createM.mutateAsync(body);
+      else {
+        await createM.mutateAsync(body);
+        onCreated();
+      }
       setModalOpen(false);
       setEditing(null);
     } catch (err) {
@@ -83,6 +93,7 @@ export function QueryManager({ queries, loading, error, defaultMarket, onRetry }
     markBusy(q.id, 'delete');
     try {
       await deleteM.mutateAsync(q.id);
+      onDeleted(q.id);
     } catch (err) {
       setRowMsg((m) => ({ ...m, [q.id]: msgOf(err) }));
     } finally {
@@ -137,9 +148,11 @@ export function QueryManager({ queries, loading, error, defaultMarket, onRetry }
     );
   }, [queries, search]);
 
-  const countLabel = search
-    ? `${visible.length} / ${queries.length}건`
-    : `${queries.length}건`;
+  const noticeBar = notice && (
+    <div style={{ padding: '10px 16px' }}><QueryListNotice notice={notice} onRefresh={onRetry} onLoadMore={onLoadMore} /></div>
+  );
+  const loaded = `${queries.length}건${hasMore ? ' 이상' : ''}`;
+  const countLabel = search ? `${visible.length} / ${loaded}` : loaded;
 
   return (
     <div className="card">
@@ -154,6 +167,8 @@ export function QueryManager({ queries, loading, error, defaultMarket, onRetry }
           + 질문 추가
         </button>
       </div>
+
+      {notice?.kind !== 'more' && noticeBar}
 
       {loading ? (
         <div style={{ display: 'flex', justifyContent: 'center', padding: '40px 0' }}>
@@ -192,63 +207,19 @@ export function QueryManager({ queries, loading, error, defaultMarket, onRetry }
             </div>
           ) : (
             <div>
-              {visible.map((q) => {
-                const action = busy[q.id];
-                const rowBusy = !!action;
-                const results = snapResults[q.id];
-                const reactivateGated = !q.active && !canWrite;
-                return (
-                  <div key={q.id} style={{ padding: '12px 16px', borderBottom: '1px solid var(--border2)' }}>
-                    <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10 }}>
-                      <div style={{ flex: 1, minWidth: 0 }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                          <span style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--text)' }}>{q.query}</span>
-                          {!q.active && (
-                            <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--sub)', background: 'var(--n100)', borderRadius: 4, padding: '1px 6px' }}>비활성</span>
-                          )}
-                        </div>
-                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 5 }}>
-                          <span style={{ fontSize: 12, color: 'var(--sub)' }}>{q.market}</span>
-                          <span style={{ fontSize: 12, color: 'var(--sub)' }}>· {FREQUENCY_LABELS[q.frequency]}</span>
-                          <span style={{ fontSize: 12, color: 'var(--sub)' }}>· {q.engines.map((e) => ENGINE_LABELS[e as EngineId] ?? e).join(', ')}</span>
-                          <span style={{ fontSize: 12, color: 'var(--sub)' }}>
-                            · 최근 수집 {q.lastCapturedAt ? q.lastCapturedAt.slice(0, 10) : '없음'}
-                          </span>
-                        </div>
-                      </div>
-                      <div style={{ display: 'flex', gap: 6, flexShrink: 0 }}>
-                        <button type="button" className="btn btn-teal" style={{ padding: '5px 9px', opacity: canWrite ? 1 : 0.5 }} disabled={rowBusy || !canWrite} title={canWrite ? undefined : WRITE_GATE_TITLE} onClick={() => runSnapshot(q)}>
-                          {action === 'capture' ? '수집 중…' : '즉시 수집'}
-                        </button>
-                        <button type="button" className="btn btn-ghost" style={{ padding: '5px 9px', opacity: reactivateGated ? 0.5 : 1 }} disabled={rowBusy || reactivateGated} title={reactivateGated ? WRITE_GATE_TITLE : undefined} onClick={() => toggleActive(q)}>
-                          {action === 'toggle' ? '처리 중…' : q.active ? '비활성' : '재활성'}
-                        </button>
-                        <button type="button" className="btn btn-ghost" style={{ padding: '5px 9px' }} disabled={rowBusy} onClick={() => openEdit(q)}>수정</button>
-                        <button type="button" className="btn btn-ghost" style={{ padding: '5px 9px', color: '#dc2626' }} disabled={rowBusy} onClick={() => handleDelete(q)}>
-                          {action === 'delete' ? '삭제 중…' : '삭제'}
-                        </button>
-                      </div>
-                    </div>
-
-                    {results && (
-                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 8 }}>
-                        {results.map((r) => {
-                          const meta = STATUS_META[r.status];
-                          return (
-                            <span key={r.engine} title={r.failReason} style={{ fontSize: 12, fontWeight: 600, color: meta.color, background: meta.bg, borderRadius: 5, padding: '2px 7px' }}>
-                              {ENGINE_LABELS[r.engine]} · {meta.label}
-                            </span>
-                          );
-                        })}
-                      </div>
-                    )}
-                    {rowMsg[q.id] && (
-                      <p style={{ fontSize: 12, color: '#dc2626', marginTop: 6 }}>{rowMsg[q.id]}</p>
-                    )}
-                  </div>
-                );
-              })}
+              {visible.map((q) => (
+                <QueryRow
+                  key={q.id} q={q} engineCosts={engineCosts} canWrite={canWrite}
+                  action={busy[q.id]} results={snapResults[q.id]} message={rowMsg[q.id]}
+                  onCapture={() => runSnapshot(q)} onToggle={() => toggleActive(q)} onEdit={() => openEdit(q)} onDelete={() => handleDelete(q)}
+                />
+              ))}
             </div>
+          )}
+          {notice?.kind === 'more' ? noticeBar : hasMore && (
+            <button type="button" className="btn btn-ghost" style={{ margin: '10px 16px', alignSelf: 'flex-start' }} disabled={loadingMore} onClick={onLoadMore}>
+              {loadingMore ? '불러오는 중…' : '질문 더 불러오기'}
+            </button>
           )}
         </>
       )}

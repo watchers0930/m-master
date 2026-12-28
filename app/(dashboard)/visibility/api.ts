@@ -3,8 +3,8 @@
 // 설계 §3 계약을 그대로 호출만 한다. 알고리즘/검증은 서버(lib/·app/api/) 책임.
 // envelope 규약: 성공 { data: T } / 실패 { error: { code, message } } (설계 §3 공통 규약).
 
+import type { CitationPage, EngineCost, VisibilityOverview } from '@/types/visibility-overview';
 import type {
-  VisibilityDataResponse,
   VisibilityQueryDTO,
   DomainDTO,
   EngineId,
@@ -25,21 +25,33 @@ export class VisibilityApiError extends Error {
   }
 }
 
-async function request<T>(url: string, init?: RequestInit): Promise<T> {
+const SESSION_EXPIRED = '로그인이 만료되었습니다. 다시 로그인하세요.';
+
+/**
+ * 응답 봉투 전체를 돌려준다(목록은 data 밖의 nextCursor·engineCosts도 필요하다).
+ * 미인증이면 미들웨어가 /login 으로 돌려보내 200 HTML이 온다 → 이동됨·data 없음을 로그인 만료로 안내한다(설계 §3.0).
+ */
+async function send<B extends { data: unknown }>(url: string, init?: RequestInit): Promise<B> {
   const res = await fetch(url, init);
+  if (res.redirected) throw new VisibilityApiError(401, 'unauthorized', SESSION_EXPIRED);
   let json: unknown = null;
   try {
     json = await res.json();
-  } catch {
-    /* 본문 없음/비JSON — 아래에서 status 로 처리 */
+  } catch (error) {
+    if (init?.signal?.aborted) throw error; // 필터 변경으로 취소된 요청은 로그인 만료가 아니다
   }
-  const body = (json ?? {}) as { data?: T; error?: { code?: string; message?: string } };
+  const body = (json ?? {}) as { data?: unknown; error?: { code?: string; message?: string } };
   if (!res.ok || body.error) {
     const code = body.error?.code ?? 'unknown';
     const message = body.error?.message ?? `요청 실패 (HTTP ${res.status})`;
     throw new VisibilityApiError(res.status, code, message);
   }
-  return body.data as T;
+  if (body.data === undefined || body.data === null) throw new VisibilityApiError(401, 'unauthorized', SESSION_EXPIRED);
+  return body as B;
+}
+
+async function request<T>(url: string, init?: RequestInit): Promise<T> {
+  return (await send<{ data: T }>(url, init)).data;
 }
 
 function jsonInit(method: string, payload: unknown): RequestInit {
@@ -50,30 +62,42 @@ function jsonInit(method: string, payload: unknown): RequestInit {
   };
 }
 
-// ── 집계 데이터 (GET /api/visibility/data) ────────────────────────
-export interface VisibilityDataFilters {
-  citationLimit?: number;
-  citationCursor?: string;
+// ── 요약 (GET /api/visibility/overview) ───────────────────────────
+export interface ScopeFilters {
   market: Market;
-  from?: string; // ISO date (YYYY-MM-DD)
-  to?: string;
-  queryId?: string | null;
-  domainId?: string | null;
-  engine?: EngineId | null;
+  queryId: string | null;
+  domainId: string | null;
+  engine: EngineId | null;
 }
+/** 기간은 둘 다 있거나 둘 다 없다. 없으면 서버가 기본 기간(어제까지 30일)을 정한다. */
+export type OverviewFilters = ScopeFilters & { range: { from: string; to: string } | null };
+/** 요약 응답의 filters 값을 그대로 넘긴다 — 자정을 넘겨도 페이지 사이 조건이 같다. */
+export type CitationFilters = ScopeFilters & { from: string; to: string };
 
-export async function fetchVisibilityData(
-  f: VisibilityDataFilters,
-): Promise<VisibilityDataResponse> {
+function scopeParams(f: ScopeFilters, range: { from: string; to: string } | null): URLSearchParams {
   const qs = new URLSearchParams({ market: f.market });
-  if (f.from) qs.set('from', f.from);
-  if (f.to) qs.set('to', f.to);
   if (f.queryId) qs.set('queryId', f.queryId);
   if (f.domainId) qs.set('domainId', f.domainId);
   if (f.engine) qs.set('engine', f.engine);
-  if (f.citationLimit) qs.set('citationLimit', String(f.citationLimit));
-  if (f.citationCursor) qs.set('citationCursor', f.citationCursor);
-  return request<VisibilityDataResponse>(`/api/visibility/data?${qs.toString()}`);
+  if (range) {
+    qs.set('from', range.from);
+    qs.set('to', range.to);
+  }
+  return qs;
+}
+
+export function fetchOverview(f: OverviewFilters, signal?: AbortSignal): Promise<VisibilityOverview> {
+  return request<VisibilityOverview>(`/api/visibility/overview?${scopeParams(f, f.range)}`, { signal });
+}
+
+// ── 인용 상세 (GET /api/visibility/citations) ─────────────────────
+const CITATION_PAGE_SIZE = 100;
+
+export function fetchCitations(f: CitationFilters, cursor?: string, signal?: AbortSignal): Promise<CitationPage> {
+  const qs = scopeParams(f, f);
+  qs.set('limit', String(CITATION_PAGE_SIZE));
+  if (cursor) qs.set('cursor', cursor);
+  return request<CitationPage>(`/api/visibility/citations?${qs}`, { signal });
 }
 
 // ── 질문 목록 (GET /api/visibility/queries) ───────────────────────
@@ -85,19 +109,20 @@ export interface ListQueriesParams {
   cursor?: string;
 }
 
-export async function listVisibilityQueries(p: ListQueriesParams = {}): Promise<{ data: VisibilityQueryDTO[]; nextCursor: string | null }> {
+export interface QueryListPage {
+  data: VisibilityQueryDTO[];
+  nextCursor: string | null;
+  engineCosts: EngineCost[] | null; // 첫 페이지에만 있다
+}
+
+export async function listVisibilityQueries(p: ListQueriesParams = {}): Promise<QueryListPage> {
   const qs = new URLSearchParams();
   if (p.active !== undefined) qs.set('active', String(p.active));
   if (p.domainId) qs.set('domainId', p.domainId);
   if (p.market) qs.set('market', p.market);
   if (p.limit) qs.set('limit', String(p.limit));
   if (p.cursor) qs.set('cursor', p.cursor);
-  const res = await fetch(`/api/visibility/queries?${qs}`);
-  if (!res.ok) {
-    const body = await res.json();
-    throw new VisibilityApiError(res.status, body.error?.code ?? 'unknown', body.error?.message ?? '조회 실패');
-  }
-  return res.json();
+  return send<QueryListPage>(`/api/visibility/queries?${qs}`);
 }
 
 // ── 질문 생성 (POST /api/visibility/queries) ──────────────────────
@@ -161,8 +186,13 @@ export async function captureSnapshot(
 }
 
 // ── 도메인 (GET·POST /api/domains) ────────────────────────────────
-export async function listDomains(limit = 100): Promise<DomainDTO[]> {
+export const DOMAIN_LIST_LIMIT = 100;
+export async function listDomains(limit = DOMAIN_LIST_LIMIT): Promise<DomainDTO[]> {
   return request<DomainDTO[]>(`/api/domains?limit=${limit}`);
+}
+/** 목록 상한 밖 도메인 한 개(소유자 범위). 없으면 null */
+export async function findDomain(id: string): Promise<DomainDTO | null> {
+  return (await request<DomainDTO[]>(`/api/domains?limit=1&id=${encodeURIComponent(id)}`))[0] ?? null;
 }
 
 export interface CreateDomainBody {

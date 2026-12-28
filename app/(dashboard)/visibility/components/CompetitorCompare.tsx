@@ -1,55 +1,51 @@
 // app/(dashboard)/visibility/components/CompetitorCompare.tsx
-// 경쟁사 언급률 비교. 설계 §4.5: 동일 표본 기준, 합계 100% 불필요(복수 브랜드 공존),
-// mentionRate=null 은 '데이터 없음'.
+// 경쟁사 언급 비교. 경쟁사마다 등록된 질문이 달라 분모도 다르므로 표본과 질문 수를 함께 적는다.
 'use client';
 
-import type { CompetitorScore } from '@/types/visibility';
+import type { CompetitorRow } from '@/types/visibility-overview';
 import { formatRate } from '../constants';
+import { NOT_MEASURED, count } from '../visibility-text';
 
-function Row({ c }: { c: CompetitorScore }) {
-  const pct = c.mentionRate === null ? 0 : Math.min(c.mentionRate * 100, 100);
+function Row({ c }: { c: CompetitorRow }) {
+  const measured = c.mentionRate !== null && c.validSamples > 0;
   return (
-    <div style={{ padding: '10px 16px', borderBottom: '1px solid var(--border2)' }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 5 }}>
-        <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--text)', flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-          {c.label}
-        </span>
-        {c.cited && (
-          <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--blue-600)', background: 'var(--blue-100)', borderRadius: 4, padding: '1px 6px' }}>
-            인용됨
-          </span>
-        )}
-        <span style={{ fontSize: 12, fontWeight: 700, color: c.mentionRate === null ? 'var(--sub)' : 'var(--text)', minWidth: 56, textAlign: 'right', fontFamily: "'SCoreDream', 'Paperlogy', sans-serif" }}>
-          {c.mentionRate === null ? '—' : formatRate(c.mentionRate)}
-        </span>
-      </div>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-        <div style={{ flex: 1, height: 7, background: 'var(--n100)', borderRadius: 4, overflow: 'hidden' }}>
-          <div style={{ width: `${pct}%`, height: '100%', background: 'var(--amber-500)', borderRadius: 4, transition: 'width 0.4s ease' }} />
+    <tr>
+      <th scope="row" style={{ fontWeight: 600 }}>{c.label} {c.cited && <span className="vis-tag vis-tag-own">인용됨</span>}</th>
+      <td className="vis-num">{measured ? `${count(c.mentionedCount)}/${count(c.validSamples)}` : NOT_MEASURED}</td>
+      <td className="vis-num">{measured ? formatRate(c.mentionRate) : '—'}</td>
+      <td className="vis-num">{count(c.questionCount)}개</td>
+      <td style={{ width: '25%' }}>
+        <div aria-hidden="true" style={{ height: 7, marginTop: 5, background: 'var(--n100)', borderRadius: 4, overflow: 'hidden' }}>
+          <div style={{ width: `${Math.min((c.mentionRate ?? 0) * 100, 100)}%`, height: '100%', background: 'var(--amber-500)' }} />
         </div>
-        <span style={{ fontSize: 12, color: 'var(--sub)', minWidth: 46, textAlign: 'right' }}>언급 {c.mentionedCount}회</span>
-      </div>
-    </div>
+      </td>
+    </tr>
   );
 }
 
-export function CompetitorCompare({ competitors }: { competitors: CompetitorScore[] }) {
+export function CompetitorCompare({ competitors }: { competitors: CompetitorRow[] }) {
   return (
-    <div className="card">
-      <div className="card-head">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--c400)" strokeWidth="1.8" strokeLinecap="round">
-          <path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2" /><circle cx="9" cy="7" r="4" />
-          <path d="M23 21v-2a4 4 0 00-3-3.87M16 3.13a4 4 0 010 7.75" />
-        </svg>
-        <span className="card-title">경쟁사 언급 비교</span>
+    <section className="card" aria-labelledby="vis-competitors">
+      <div className="card-head" style={{ flexWrap: 'wrap' }}>
+        <h2 id="vis-competitors" className="card-title">경쟁사 언급 비교</h2>
+        <span style={{ fontSize: 12, color: 'var(--sub)' }}>경쟁사마다 대상 질문과 유효 표본이 다름</span>
       </div>
       {competitors.length === 0 ? (
-        <p style={{ textAlign: 'center', fontSize: 12, color: 'var(--sub)', padding: '32px 0' }}>
-          경쟁사 언급 데이터가 없습니다
-        </p>
+        <p style={{ textAlign: 'center', fontSize: 12, color: 'var(--sub)', padding: '32px 16px' }}>경쟁사 언급 데이터가 없습니다</p>
       ) : (
-        competitors.map((c) => <Row key={c.label} c={c} />)
+        <div className="vis-scroll" tabIndex={0} role="region" aria-label="경쟁사 비교 표(가로 스크롤)">
+          <table className="vis-table" style={{ minWidth: 480 }}>
+            <caption className="sr-only">경쟁사별 언급 건수, 유효 표본, 질문 수</caption>
+            <thead>
+              <tr>
+                <th scope="col">경쟁사</th><th scope="col" className="vis-num">언급/유효 표본</th><th scope="col" className="vis-num">언급률</th>
+                <th scope="col" className="vis-num">질문</th><th scope="col"><span className="sr-only">언급률 막대</span></th>
+              </tr>
+            </thead>
+            <tbody>{competitors.map((c) => <Row key={c.label} c={c} />)}</tbody>
+          </table>
+        </div>
       )}
-    </div>
+    </section>
   );
 }

@@ -48,7 +48,8 @@ export const domainCreateSchema = z.strictObject({
 });
 const limit = (fallback: number) =>
   z.coerce.number().int().min(1).max(100).default(fallback);
-export const domainListSchema = z.strictObject({ limit: limit(100) });
+// id: 목록 상한(100) 밖 도메인을 딥링크로 확인할 때 한 개만 조회(소유자 범위)
+export const domainListSchema = z.strictObject({ limit: limit(100), id: idSchema.optional() });
 export const queryListSchema = z.strictObject({
   cursor: pageCursor.optional(),
   limit: limit(50),

@@ -1,4 +1,5 @@
 import { Prisma } from "@prisma/client";
+import { captureReserve } from "./capture-cost";
 import { prisma } from "@/lib/prisma";
 import { DEFAULT_MARKET, MARKET_ENGINES } from "@/lib/market/constants";
 import { marketSchema } from "@/lib/market/schema";
@@ -48,6 +49,7 @@ export function queryDTO(row: QueryRow): VisibilityQueryDTO {
     frequency: row.frequency as Frequency,
     createdAt: row.createdAt.toISOString(),
     lastCapturedAt: snapshots[0]?.capturedAt.toISOString() ?? null,
+    captureReserve: captureReserve(row.engines as EngineId[]),
   };
 }
 export function requireVisibility(plan: string) {
