@@ -49,6 +49,10 @@ export function useReportHistory(domainId: string | null, limit = 20) {
       listReports({ domainId: domainId as string, cursor: pageParam, limit }, signal),
     getNextPageParam: (last) => last.nextCursor ?? undefined,
     enabled: !!domainId,
+    // 최신 시도가 생성 중이면 이력(상단 띠·기본 리포트)도 갱신한다 — 완료 리포트를 보고 있어 상세 폴링이 없을 때도(코덱스 MED-1).
+    // 상세 폴링과 같은 상한(약 1분) 뒤에는 멈춘다.
+    refetchInterval: (q) =>
+      q.state.data?.pages[0]?.pins?.latestAttempt?.status === 'generating' && q.state.dataUpdateCount <= MAX_POLLS ? POLL_MS : false,
   });
 }
 
@@ -63,7 +67,7 @@ export interface UseReportDetailResult {
 /**
  * 단건 상세. status==='generating' 동안만 폴링하고 '실제 요청 12회'에 도달하면 멈춘다.
  * - reportId 변경·수동 확인 시 폴링 세션 초기화.
- * - generating→최종(completed/failed/uncertain) 확인 시 해당 도메인 이력 캐시 갱신.
+ * - generating·uncertain → 다른 상태 확인 시 해당 도메인 이력 캐시 갱신.
  * - GET 은 AbortSignal 로 취소 가능 → 도메인 전환 시 이전 응답 무시(설계 §7).
  */
 export function useReportDetail(domainId: string | null, reportId: string | null): UseReportDetailResult {
@@ -101,7 +105,8 @@ export function useReportDetail(domainId: string | null, reportId: string | null
   const prevStatus = useRef<string | undefined>(undefined);
   useEffect(() => {
     const prev = prevStatus.current;
-    if (prev === 'generating' && status && status !== 'generating' && domainId) {
+    // 생성 중·불확실 → 다른 상태(수동 확인으로 정산된 경우 포함)면 이력도 갱신(코덱스 MED-2)
+    if ((prev === 'generating' || prev === 'uncertain') && status && status !== prev && domainId) {
       invalidateConsultingDomain(qc, domainId, ['history']);
     }
     prevStatus.current = status;

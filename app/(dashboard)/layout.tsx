@@ -5,7 +5,7 @@ import { Topbar } from './Topbar';
 
 export default function DashboardLayout({ children }: { children: ReactNode }) {
   return (
-    <div style={{ display: 'flex', height: '100vh', overflow: 'hidden' }}>
+    <div className="dashboard-shell" style={{ display: 'flex', height: '100vh', overflow: 'hidden' }}>
       <Sidebar />
       <div className="main">
         <Topbar />

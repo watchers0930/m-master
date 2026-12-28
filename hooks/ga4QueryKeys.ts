@@ -14,6 +14,7 @@ export const ga4QueryKeys = {
   marketingSummary: (days: number, domainId: string | null) => ['ga4', 'data', 'marketing', 'summary', days, dom(domainId)] as const,
   marketingSources: (days: number, domainId: string | null) => ['ga4', 'data', 'marketing', 'sources', days, dom(domainId)] as const,
   marketingDaily: (days: number, domainId: string | null) => ['ga4', 'data', 'marketing', 'daily', days, dom(domainId)] as const,
+  consultingWeekly: (domainId: string | null) => ['ga4', 'data', 'consulting', 'weekly', domainId] as const,
   visitors: (period: string, domainId: string | null) => ['ga4', 'data', 'visitors', 'data', period, dom(domainId)] as const,
   realtime: (domainId: string | null) => ['ga4', 'data', 'visitors', 'realtime', dom(domainId)] as const,
   abTest: (id: string) => ['ga4', 'data', 'ab-test', id] as const,

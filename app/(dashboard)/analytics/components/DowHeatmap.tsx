@@ -11,7 +11,7 @@ import { Ga4BlockState } from '@/components/ga4/Ga4BlockState';
 
 const DOW_LABELS = ['일', '월', '화', '수', '목', '금', '토'];
 const CHANNELS: Array<{ key: PatternChannel; label: string; color: string }> = [
-  { key: 'blog',      label: '블로그',   color: '37, 99, 235' },   // blue-600
+  { key: 'blog',      label: '사이트 방문(검색·직접·광고·추천)', color: '37, 99, 235' },   // blue-600
   { key: 'instagram', label: '인스타',   color: '217, 70, 239' },  // fuchsia-500
   { key: 'facebook',  label: '페이스북', color: '24, 119, 242' },  // facebook
 ];
@@ -34,7 +34,7 @@ function HeatmapTable({ agg }: { agg: ReturnType<typeof aggregateDowPattern> }) 
       <table style={{ width: '100%', borderCollapse: 'separate', borderSpacing: 2, fontSize: 11 }}>
         <thead>
           <tr>
-            <th style={{ width: 84, textAlign: 'left', padding: '4px 8px', color: 'var(--sub)', fontWeight: 600 }}>채널</th>
+            <th style={{ width: 150, minWidth: 120, textAlign: 'left', padding: '4px 8px', color: 'var(--sub)', fontWeight: 600 }}>채널</th>
             {DOW_LABELS.map((d, i) => (
               <th key={d} style={{
                 textAlign: 'center',
@@ -85,6 +85,7 @@ function HeatmapTable({ agg }: { agg: ReturnType<typeof aggregateDowPattern> }) 
       <p style={{ fontSize: 12, color: 'var(--sub)', marginTop: 8 }}>
         테두리가 있는 셀: 해당 채널의 상위 요일 (스케줄러 자동편성에 사용됨)
       </p>
+      <p style={{ fontSize: 12, color: 'var(--sub)', marginTop: 2 }}>광고는 검색광고(Paid Search)만 포함합니다</p>
     </div>
   );
 }

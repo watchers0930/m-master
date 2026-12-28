@@ -64,7 +64,7 @@ export const CHANNEL_DESC: Record<ChannelKey, string> = {
 export const STATUS_META: Record<ConsultingStatus, { label: string; color: string; bg: string }> = {
   generating: { label: '생성 중', color: 'var(--amber-700)', bg: 'var(--amber-100)' },
   completed: { label: '완료', color: 'var(--green-700)', bg: 'var(--green-100)' },
-  failed: { label: '검증 실패', color: '#dc2626', bg: '#fee2e2' },
+  failed: { label: '생성 실패', color: '#dc2626', bg: '#fee2e2' },
   uncertain: { label: '비용 미확정', color: '#dc2626', bg: '#fee2e2' },
 };
 

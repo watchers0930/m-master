@@ -5,8 +5,14 @@
 // 이 파일은 런타임 로직을 담지 않는다(타입 전용). 수치·금액 계산·검증은 전부 서버 책임(설계 §4.2·§4.3).
 
 import type { Market } from '@/types/visibility';
+import type { ReportCost } from '@/types/consulting';
 
 export type { Market };
+// 재설계(2026-12-28) 이후의 계약은 복사하지 않고 공유 타입을 그대로 재노출한다(설계 §2.2).
+export type { ConsultingHistoryDTO, ConsultingReportSummaryDTO, ReportCost, ReportPins } from '@/types/consulting';
+export type {
+  FreshnessState, SourceFreshness, WeeklyAction, WeeklyDestination, WeeklyEvidence, WeeklyEvidenceId, WeeklyReviewDTO,
+} from '@/types/consulting-weekly';
 
 /** 리포트 생성·검증 상태 (설계 §4.1) */
 export type ConsultingStatus = 'generating' | 'completed' | 'failed' | 'uncertain';
@@ -116,6 +122,7 @@ export interface ConsultingReportDTO {
   model: string;
   createdAt: string;
   generatedAt: string | null;
+  cost: ReportCost;
 }
 
 // ─────────────────────────────────────────────────────────────

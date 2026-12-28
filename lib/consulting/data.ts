@@ -5,27 +5,14 @@ import { notFound, VisibilityError } from "@/lib/visibility/http";
 import { marketSchema } from "@/lib/market/schema";
 import { parseConsultingSnapshot, consultingStrategySchema } from "@/schemas/consulting";
 import type { consultingQuerySchema } from "@/schemas/consulting";
-import type { ConsultingReportDTO, ConsultingReportSummaryDTO, ConsultingSnapshot } from "@/types/consulting";
+import type { ConsultingReportDTO, ConsultingSnapshot } from "@/types/consulting";
 import type { z } from "zod";
-import { after, decodeCursor, encodeCursor } from "@/lib/seo/pagination";
+import { getHistory } from "./history";
+import { reportCost } from "./cost";
 import { lockOwner } from "@/lib/visibility/queries";
 import { reserveBudget } from "./budget";
 import { expireStaleReports, reconcileStaleReports } from "./lifecycle";
 
-const historySelect = {
-    id: true, domainId: true, market: true, status: true, failCode: true,
-    diagnosisSummary: true, budgetProposal: true,
-    schemaVersion: true, promptVersion: true, model: true, createdAt: true, generatedAt: true,
-} satisfies Prisma.ConsultingReportSelect;
-
-function reportSummaryDto(row: Prisma.ConsultingReportGetPayload<{ select: typeof historySelect }>): ConsultingReportSummaryDTO {
-    return {
-        ...row, market: marketSchema.parse(row.market), status: row.status as ConsultingReportSummaryDTO["status"],
-        diagnosisSummary: row.status === "completed" ? row.diagnosisSummary : null,
-        budgetProposal: row.status === "completed" ? consultingStrategySchema.shape.budgetProposal.parse(row.budgetProposal) : null,
-        createdAt: row.createdAt.toISOString(), generatedAt: row.generatedAt?.toISOString() ?? null,
-    };
-}
 export async function ownedDomain(ownerId: string, id: string) {
     const d = await prisma.domain.findFirst({ where: { id, ownerId }, select: { id: true, url: true, market: true } });
     if (!d)
@@ -36,6 +23,7 @@ export function reportDto(row: ConsultingReport): ConsultingReportDTO {
     const snapshot = parseConsultingSnapshot(row.inputSnapshot, row.schemaVersion) as ConsultingSnapshot;
     const strategy = row.status === "completed" ? consultingStrategySchema.parse(row.strategyJson) : null;
     return {
+        cost: reportCost(row),
         ga4Provenance: snapshot.ga4 ? { property_id: snapshot.ga4.provenance.propertyId,
           host: snapshot.ga4.provenance.host, collected_at: snapshot.ga4.provenance.collectedAt,
           range: snapshot.ga4.provenance.range, time_zone: snapshot.ga4.provenance.timeZone,
@@ -60,12 +48,7 @@ export async function getReports(ownerId: string, input: z.infer<typeof consulti
             notFound();
         return reportDto(row);
     }
-    const bound = { ownerId, domainId: input.domainId };
-    const rows = await prisma.consultingReport.findMany({ where: { ...where, ...after(decodeCursor(input.cursor, bound), "createdAt") },
-        select: historySelect,
-        orderBy: [{ createdAt: "desc" }, { id: "asc" }], take: input.limit + 1 });
-    const items = rows.slice(0, input.limit), last = items.at(-1);
-    return { items: items.map(reportSummaryDto), nextCursor: rows.length > input.limit && last ? encodeCursor(last.createdAt, last.id, bound) : null };
+    return getHistory(ownerId, input);
 }
 /** Replay only when non-execution is certain. A charged or uncertain attempt is never replaced. */
 export function canRetry(row: ConsultingReport) {

@@ -1,0 +1,48 @@
+/* 컨설팅 인쇄 규칙(설계 규칙 §5.4).
+   전역 CSS는 다른 화면으로 이동해도 남으므로 모든 규칙을 .consulting-print가 있을 때로 한정한다.
+   같은 이유로 범위를 한정할 수 없는 @page는 쓰지 않는다. 인라인 스타일을 이겨야 해서 !important를 쓴다. */
+.consulting-print .print-only { display: none; }
+
+@media print {
+  html:has(.consulting-print),
+  body:has(.consulting-print) { height: auto !important; background: #fff !important; }
+
+  /* 화면 틀은 100vh + overflow:hidden이라 풀지 않으면 첫 화면만 인쇄된다 */
+  body:has(.consulting-print) .dashboard-shell,
+  body:has(.consulting-print) .main,
+  body:has(.consulting-print) .content {
+    display: block !important; height: auto !important; min-height: 0 !important; overflow: visible !important;
+  }
+  body:has(.consulting-print) .content { padding: 0 !important; }
+
+  body:has(.consulting-print) .sidebar,
+  body:has(.consulting-print) .topbar,
+  .consulting-print .no-print,
+  .consulting-print .btn,
+  .consulting-print button,
+  .consulting-print > [role='note'] { display: none !important; }
+  .consulting-print .print-only { display: block; font-size: 12px; }
+
+  /* 세로 묶음을 일반 흐름으로 바꿔 쪽 나눔이 카드 사이·안에서 자연스럽게 일어나게 한다 */
+  .consulting-print, .consulting-print .consulting-body { display: block !important; }
+  .consulting-print > *, .consulting-print .consulting-body > * { margin-bottom: 14px; }
+
+  .consulting-print * { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+  .consulting-print .card { overflow: visible !important; break-inside: auto; }
+  /* flex 안에서는 첫 항목만 다음 쪽으로 밀려 카드 윗선이 홀로 남는다 → 일반 흐름으로 */
+  .consulting-print .card:has(> .card-head) { display: block !important; }
+  .consulting-print .card-head { break-inside: avoid; break-after: avoid; }
+  .consulting-print h2, .consulting-print h3 { break-after: avoid; }
+  .consulting-print .print-keep, .consulting-print tr, .consulting-print li { break-inside: avoid; }
+
+  /* 가로 스크롤과 말줄임을 풀어 종이 폭 안에서 줄바꿈한다 */
+  .consulting-print [style*='overflow-x'] { overflow: visible !important; flex-wrap: wrap; }
+  .consulting-print table { min-width: 0 !important; }
+  .consulting-print span, .consulting-print th, .consulting-print td {
+    max-width: none !important; overflow: visible !important; text-overflow: clip !important;
+    white-space: normal !important; overflow-wrap: break-word;
+  }
+  /* 금액·낱말이 글자 단위로 쪼개지지 않게 하고(keep-all), 9열 키워드 표가 종이 폭에 들어가게 줄인다 */
+  .consulting-print th, .consulting-print td { word-break: keep-all; padding: 4px 5px !important; font-size: 11px !important; }
+  .consulting-print td span, .consulting-print th span { font-size: 11px !important; }
+}

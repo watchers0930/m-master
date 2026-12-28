@@ -5,7 +5,9 @@
 // 경로·메서드·요청/응답 형태는 설계 §6.5 를 정확히 따른다.
 
 import type { DomainDTO } from '@/types/visibility';
-import type { ConsultingReportDTO, MonthlyBudgetInput, Market, Paginated } from './types';
+import type {
+  ConsultingHistoryDTO, ConsultingReportDTO, MonthlyBudgetInput, Market, Paginated, WeeklyReviewDTO,
+} from './types';
 
 /** 서버 에러 code 를 보존해 UI 분기(데이터 부족/플랜/한도/충돌/예산 등)에 사용 (설계 §6.6) */
 export class ConsultingApiError extends Error {
@@ -22,12 +24,24 @@ export class ConsultingApiError extends Error {
   }
 }
 
+/** 화면에 보여줄 오류 문구. 오류가 없으면 null */
+export function errorMessage(err: unknown): string | null {
+  if (!err) return null;
+  return err instanceof Error ? err.message : '요청을 처리하지 못했습니다';
+}
+
+const sessionExpired = () =>
+  new ConsultingApiError(401, 'unauthorized', '로그인이 만료되었습니다. 다시 로그인하세요.');
+
 async function request<T>(url: string, init?: RequestInit, signal?: AbortSignal): Promise<T> {
   const res = await fetch(url, signal ? { ...init, signal } : init);
+  // 미인증 요청은 미들웨어가 /login 으로 돌려보내 200 HTML 이 온다(설계 §3.0) — 빈 성공으로 오인하지 않는다.
+  if (res.redirected) throw sessionExpired();
   let json: unknown = null;
   try {
     json = await res.json();
-  } catch {
+  } catch (error) {
+    if (signal?.aborted) throw error; // 도메인 전환으로 취소된 요청을 로그인 만료로 바꾸지 않는다
     /* 본문 없음/비JSON — 아래에서 status 로 처리 */
   }
   const body = (json ?? {}) as {
@@ -39,7 +53,8 @@ async function request<T>(url: string, init?: RequestInit, signal?: AbortSignal)
     const message = body.error?.message ?? `요청 실패 (HTTP ${res.status})`;
     throw new ConsultingApiError(res.status, code, message, body.error?.reportId);
   }
-  return body.data as T;
+  if (body.data === undefined || body.data === null) throw sessionExpired();
+  return body.data;
 }
 
 function jsonInit(method: string, payload: unknown): RequestInit {
@@ -84,11 +99,16 @@ export interface ListReportsParams {
 export async function listReports(
   p: ListReportsParams,
   signal?: AbortSignal,
-): Promise<Paginated<ConsultingReportDTO>> {
+): Promise<ConsultingHistoryDTO> {
   const qs = new URLSearchParams({ domainId: p.domainId });
   if (p.cursor) qs.set('cursor', p.cursor);
   if (p.limit) qs.set('limit', String(p.limit));
-  return request<Paginated<ConsultingReportDTO>>(`/api/consulting?${qs.toString()}`, undefined, signal);
+  return request<ConsultingHistoryDTO>(`/api/consulting?${qs.toString()}`, undefined, signal);
+}
+
+// ── 이번 주 판단 (GET /api/consulting/weekly?domainId) — 무과금 ─────
+export async function fetchWeeklyReview(domainId: string, signal?: AbortSignal): Promise<WeeklyReviewDTO> {
+  return request<WeeklyReviewDTO>(`/api/consulting/weekly?${new URLSearchParams({ domainId })}`, undefined, signal);
 }
 
 // ── 도메인 목록 (GET /api/domains) — 기존 GEO/SEO Domain 재사용 ────

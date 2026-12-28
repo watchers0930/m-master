@@ -44,7 +44,9 @@ export interface PriorityAction {
     metric: string; // 관측할 지표
     destination: ActionDestination; // 서버 allowlist로 URL 매핑
 }
+export type ReportCost = { state: 'settled' | 'booked_estimate'; krw: number } | { state: 'not_charged' | 'unconfirmed' | 'pending' };
 export interface ConsultingReportDTO {
+    cost: ReportCost;
     ga4Provenance?: { property_id: string; host: string; collected_at: string;
       range: { startDate: string; endDate: string }; time_zone: string | null;
       completeness: 'complete' | 'partial'; failed_reports: { report: string; code: string }[] } | null;
@@ -76,11 +78,13 @@ export interface ConsultingReportDTO {
     createdAt: string;
     generatedAt: string | null;
 }
-/** History projection; evidence and the complete strategy are detail-only. */
-export type ConsultingReportSummaryDTO = Pick<ConsultingReportDTO,
-    "id" | "domainId" | "market" | "status" | "failCode" | "budgetProposal" |
-    "schemaVersion" | "promptVersion" | "model" | "createdAt" | "generatedAt"
-> & { diagnosisSummary: string | null };
+export interface ConsultingReportSummaryDTO {
+    id: string; domainId: string; status: ConsultingStatus; failCode: string | null;
+    model: string; createdAt: string; generatedAt: string | null;
+    summaryLine: string | null; cost: ReportCost;
+}
+export interface ReportPins { latestCompleted: ConsultingReportSummaryDTO | null; latestAttempt: ConsultingReportSummaryDTO | null }
+export interface ConsultingHistoryDTO { items: ConsultingReportSummaryDTO[]; nextCursor: string | null; pins: ReportPins | null }
 export type EvidenceSource = "seo" | "geo" | "ga4" | "status";
 export interface EvidenceRef {
     id: string; // 'seo_tech_score' 등 안정적 slug (스냅샷 내 유일)

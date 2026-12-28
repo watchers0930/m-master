@@ -4,7 +4,8 @@
 'use client';
 
 import type { EvidenceRef, EvidenceSource } from '../types';
-import { SOURCE_LABELS, formatEvidenceValue, formatDate } from '../constants';
+import { SOURCE_LABELS, formatEvidenceValue } from '../constants';
+import { formatKstDate } from '../weekly-text';
 
 const SOURCE_COLOR: Record<EvidenceSource, string> = {
   seo: '#1b356f',
@@ -25,7 +26,7 @@ export function EvidenceChips({ evidenceIds, evidenceById }: Props) {
       {evidenceIds.map((id) => {
         const ev = evidenceById.get(id);
         const color = ev ? SOURCE_COLOR[ev.source] : 'var(--sub)';
-        const when = ev?.observedAt ? ` · ${formatDate(ev.observedAt)}` : '';
+        const when = ev?.observedAt ? ` · ${formatKstDate(ev.observedAt)}` : '';
         return (
           <span
             key={id}

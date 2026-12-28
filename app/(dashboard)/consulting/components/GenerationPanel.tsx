@@ -1,31 +1,27 @@
 // app/(dashboard)/consulting/components/GenerationPanel.tsx
 // 전략 리포트 생성 패널: 월 마케팅 예산(선택) 입력 + 비용 발생 명시 + 생성 실행.
-// POST /api/consulting 는 저장된 SEO/GEO 진단을 종합해 전략을 1회 생성한다(설계 §1.3).
-// 멱등은 서버가 inputSnapshotHash 로 관리 → 프론트는 동일 본문을 재전송하면 서버가 재사용/충돌 처리(§6.2).
-//   · 200/201 completed → onReport(리포트)
-//   · 409 generation_in_progress(+reportId) → onPendingReport(reportId, domainId) 후 폴링으로 완료 추적
-//   · generation_uncertain(+reportId) → onPendingReport(reportId, domainId) 로 미확정 상세 연결(무과금 GET 확인·운영자 정산 안내, 재시도 없음 §6.3)
-//   · 409 data_required → 수집 안내 CTA 표시(§3.3)  · 그 외 코드는 서버 메시지로 안내(§6.6)
+// 표시와 이벤트 연결만 한다. 입력 상태·요청·오류 분기는 hooks/use-report-generation.ts 가 맡는다.
 // 통화는 market 기본 통화로 고정(서버가 최종 검증) — 프론트는 임의 환산/계산을 하지 않는다(§4.2).
 'use client';
 
-import { useState } from 'react';
 import Link from 'next/link';
-import type { Market, ConsultingReportDTO } from '../types';
-import { MARKET_CURRENCY, CURRENCY_SYMBOL } from '../constants';
-import { ConsultingApiError, type CreateReportBody } from '../api';
-import { useCreateReport } from '../hooks/use-consulting';
+import { formatKrw } from '@/lib/utils/krw';
+import type { Market, ConsultingReportDTO, WeeklyReviewDTO } from '../types';
+import { CURRENCY_SYMBOL } from '../constants';
+import { useReportGeneration } from '../hooks/use-report-generation';
+import { FreshnessList } from './weekly/FreshnessList';
 
 interface Props {
   domainId: string;
   market: Market;
   canWrite: boolean;
-  /** 생성/재사용 완료 리포트 반영 */
+  /** 주간 카드와 같은 조회 결과(신선도·예약 기준액). 없으면 조회 중이거나 실패 */
+  review: WeeklyReviewDTO | null;
+  reviewLoading: boolean;
+  /** 마지막 조회가 실패함. review 가 남아 있어도 이전 조회 결과다 */
+  reviewFailed: boolean;
   onReport: (report: ConsultingReportDTO) => void;
-  /**
-   * 동일 입력이 이미 생성 중(409 in_progress)이거나 비용 미확정(uncertain)인 기존 리포트로 전환.
-   * 요청 당시 domainId 를 함께 넘겨, 도메인 전환 뒤 늦게 도착한 응답이 다른 도메인 화면을 덮지 않게 한다(§7).
-   */
+  /** 이미 생성 중이거나 비용 미확정인 기존 리포트로 전환(요청 당시 domainId 포함) */
   onPendingReport: (reportId: string, domainId: string) => void;
 }
 
@@ -49,46 +45,13 @@ function DataRequiredGuide({ domainId }: { domainId: string }) {
   );
 }
 
-export function GenerationPanel({ domainId, market, canWrite, onReport, onPendingReport }: Props) {
-  const createM = useCreateReport();
-  const [amountText, setAmountText] = useState('');
-  const [err, setErr] = useState<ConsultingApiError | null>(null);
-
-  const currency = MARKET_CURRENCY[market];
-  const busy = createM.isPending;
-
-  const handleGenerate = async () => {
-    if (!canWrite || busy) return;
-    setErr(null);
-
-    const body: CreateReportBody = { domainId, market };
-    const trimmed = amountText.trim();
-    if (trimmed !== '') {
-      const amount = Number(trimmed.replace(/,/g, ''));
-      if (!Number.isFinite(amount) || amount < 0 || !Number.isInteger(amount)) {
-        setErr(new ConsultingApiError(400, 'bad_request', '예산은 0 이상의 정수로 입력해 주세요.'));
-        return;
-      }
-      body.monthlyMarketingBudget = { amount, currency };
-    }
-
-    try {
-      const report = await createM.mutateAsync(body);
-      onReport(report);
-    } catch (e) {
-      if (e instanceof ConsultingApiError) {
-        // 이미 생성 중(409)·비용 미확정이면 기존 리포트로 연결(중복 생성 아님). 요청 domainId 를 함께 넘겨
-        // 도메인 전환 뒤 늦게 도착한 응답이 다른 도메인 화면을 덮지 않게 한다(§7·지적 1·4).
-        if ((e.code === 'generation_in_progress' || e.code === 'generation_uncertain') && e.reportId) {
-          onPendingReport(e.reportId, domainId);
-          return;
-        }
-        setErr(e);
-      } else {
-        setErr(new ConsultingApiError(0, 'unknown', '요청을 처리하지 못했습니다.'));
-      }
-    }
-  };
+export function GenerationPanel({ domainId, market, canWrite, review, reviewLoading, reviewFailed, onReport, onPendingReport }: Props) {
+  const { amountText, setAmountText, currency, busy, error: err, generate } =
+    useReportGeneration({ domainId, market, canWrite, onReport, onPendingReport });
+  // 재조회가 실패해도 react-query 는 이전 값을 남긴다. 예약 기준액은 현재 값이라고 확인된 것만 금액으로 보여준다.
+  const reserveText = reviewFailed ? '확인하지 못함'
+    : review ? formatKrw(review.reserveKrw)
+    : reviewLoading ? '확인 중' : '확인하지 못함';
 
   return (
     <div className="card">
@@ -133,9 +96,13 @@ export function GenerationPanel({ domainId, market, canWrite, onReport, onPendin
             <path d="M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z" />
             <line x1="12" y1="9" x2="12" y2="13" /><line x1="12" y1="17" x2="12.01" y2="17" />
           </svg>
-          <p style={{ fontSize: 11, color: 'var(--amber-700)' }}>
-            생성 시 AI 전략 비용이 1회 발생하며 월 비용 한도에서 차감됩니다. 동일 데이터로 이미 생성한 리포트가 있으면 비용 없이 재사용됩니다. 조회는 과금되지 않습니다.
-          </p>
+          <ul style={{ margin: 0, padding: 0, listStyle: 'none', fontSize: 12, lineHeight: 1.6, color: 'var(--amber-700)' }}>
+            <li>
+              생성 시 예약 기준액 {reserveText} · 확정 청구액이 아닙니다
+            </li>
+            <li>비용은 월 비용 한도에서 차감됩니다. 조회는 과금되지 않습니다</li>
+            <li>같은 입력의 결과를 재사용하면 비용이 들지 않습니다</li>
+          </ul>
         </div>
 
         {/* 에러: data_required 는 수집 CTA, 그 외는 서버 메시지 (설계 §6.6) */}
@@ -144,6 +111,12 @@ export function GenerationPanel({ domainId, market, canWrite, onReport, onPendin
           <p role="alert" style={{ fontSize: 11.5, color: '#dc2626' }}>{err.message}</p>
         )}
 
+        {/* 경고가 있어도 생성을 막지 않는다 — 데이터·권한 판정은 서버가 한다 */}
+        <div>
+          <FreshnessList items={review?.freshness ?? null} loading={reviewLoading} outdated={reviewFailed} />
+          <p style={{ fontSize: 12, color: 'var(--sub)', marginTop: 4 }}>GA4는 생성할 때 새로 조회합니다. 위 시각은 이 화면의 조회 시각입니다</p>
+        </div>
+
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           <button
             type="button"
@@ -151,7 +124,7 @@ export function GenerationPanel({ domainId, market, canWrite, onReport, onPendin
             style={{ opacity: canWrite ? 1 : 0.5 }}
             disabled={!canWrite || busy}
             title={canWrite ? undefined : GATE_TITLE}
-            onClick={handleGenerate}
+            onClick={() => { void generate(); }}
           >
             {busy ? '생성 중…' : '전략 리포트 생성'}
           </button>

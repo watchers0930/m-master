@@ -7,6 +7,7 @@
 import { useId, type ReactNode } from 'react';
 import type { SectionMeta } from '../../types';
 import { SOURCE_STATUS_META, formatDate, formatCoverage } from '../../constants';
+import { formatKstDate } from '../../weekly-text';
 
 interface Props {
   title: string;
@@ -26,7 +27,7 @@ function MetaLine({ meta }: { meta: SectionMeta }) {
   if (meta.selection) parts.push(`표본 ${meta.selection.selected}/${meta.selection.total} (상한 ${meta.selection.limit})`);
   const cov = formatCoverage(meta.coverage);
   if (cov) parts.push(`커버리지 ${cov}`);
-  if (meta.observedAt) parts.push(`관측 ${formatDate(meta.observedAt)}`);
+  if (meta.observedAt) parts.push(`관측 ${formatKstDate(meta.observedAt)}`);
   if (parts.length === 0) return null;
   return (
     <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, fontSize: 12, color: 'var(--sub)', marginBottom: 10 }}>

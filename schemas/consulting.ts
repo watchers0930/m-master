@@ -15,8 +15,9 @@ export const consultingCreateSchema = z.strictObject({
         amount: z.number().int().min(0).max(10000000000), currency: currencySchema,
     }).optional(),
 });
+export const weeklyQuerySchema = z.strictObject({ domainId: id });
 export const consultingQuerySchema = z.strictObject({
-    domainId: id, reportId: id.optional(), cursor: z.string().max(1000).optional(),
+    domainId: id, reportId: id.optional(), cursor: z.string().min(1).max(1000).optional(),
     limit: z.coerce.number().int().min(1).max(100).default(20),
 });
 export const evidenceSchema = z.strictObject({

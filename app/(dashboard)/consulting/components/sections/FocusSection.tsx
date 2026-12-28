@@ -5,7 +5,8 @@
 'use client';
 
 import type { EvidenceRef, FocusSection as FocusSectionDTO, Currency } from '../../types';
-import { formatDate, formatMetric, formatAdCompetition, formatCurrencyMetric } from '../../constants';
+import { formatMetric, formatAdCompetition, formatCurrencyMetric } from '../../constants';
+import { periodText } from '../../weekly-text';
 import { SectionShell } from './SectionShell';
 import { EvidenceDetails } from './EvidenceDetails';
 
@@ -51,7 +52,7 @@ function Metric({ label, value, period }: { label: string; value: string; period
     <div style={{ minWidth: 92 }}>
       <span style={{ display: 'block', fontSize: 12, color: 'var(--sub)' }}>{label}</span>
       <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--text)' }}>{value}</span>
-      {period && <span style={{ display: 'block', fontSize: 12, color: 'var(--sub)' }}>{formatDate(period.from)} ~ {formatDate(period.to)}</span>}
+      {period && <span style={{ display: 'block', fontSize: 12, color: 'var(--sub)' }}>{periodText(period)}</span>}
     </div>
   );
 }

@@ -5,6 +5,7 @@
 
 import type { EvidenceRef } from '../../types';
 import { formatEvidenceValue, formatDate, SOURCE_LABELS } from '../../constants';
+import { formatKstDate } from '../../weekly-text';
 
 interface Props {
   /** 섹션/항목이 참조하는 evidence ID 목록 (스냅샷 evidence 에 실존) */
@@ -42,7 +43,7 @@ export function EvidenceDetails({ ids, evidenceById, label = '근거' }: Props) 
             <li key={ev.id} style={{ fontSize: 12, color: 'var(--sub)', lineHeight: 1.5 }}>
               <span style={{ fontWeight: 700 }}>[{SOURCE_LABELS[ev.source] ?? ev.source}]</span> {ev.label}: {formatEvidenceValue(ev)}
               {hasRange && <span> · 범위 {formatDate(ev.rangeFrom)}~{formatDate(ev.rangeTo)}</span>}
-              {ev.observedAt && <span> · 관측 {formatDate(ev.observedAt)}</span>}
+              {ev.observedAt && <span> · 관측 {formatKstDate(ev.observedAt)}</span>}
             </li>
           );
         })}

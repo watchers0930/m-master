@@ -5,7 +5,9 @@
 'use client';
 
 import type { ConsultingReportDTO } from '../types';
-import { STATUS_META, SOURCE_LABELS, SOURCE_STATUS_META, MARKET_LABELS, formatDateTime, formatDate } from '../constants';
+import { STATUS_META, SOURCE_LABELS, SOURCE_STATUS_META, MARKET_LABELS, formatDate } from '../constants';
+import { failureGuide } from '../failure-guide';
+import { costText, formatKstDate, reportTime } from '../weekly-text';
 
 interface Props {
   report: ConsultingReportDTO;
@@ -33,9 +35,10 @@ export function ReportHeader({ report, domainUrl, pollExhausted, onManualCheck, 
       <div style={{ padding: '12px 16px', display: 'flex', flexDirection: 'column', gap: 10 }}>
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, fontSize: 12, color: 'var(--sub)' }}>
           <span>{MARKET_LABELS[report.market]}</span>
-          <span>· 생성 {formatDateTime(report.generatedAt ?? report.createdAt)}</span>
+          <span>· {reportTime(report)}</span>
           <span>· 관측 범위 {formatDate(report.range?.from)} ~ {formatDate(report.range?.to)}</span>
           <span>· {report.model}</span>
+          {report.cost.state !== 'pending' && <span>· 비용 {costText(report.cost)}</span>}
         </div>
 
         {/* AI 고지 (설계 §7) */}
@@ -64,22 +67,13 @@ export function ReportHeader({ report, domainUrl, pollExhausted, onManualCheck, 
           </div>
         )}
 
-        {/* 검증 실패 / 비용 미확정 */}
-        {report.status === 'failed' && (
-          <p role="alert" style={{ fontSize: 11.5, color: '#dc2626' }}>
-            {report.failCode === 'request_rejected'
-              ? '생성 요청이 실행 전에 거절되어 예약 예산을 해제했습니다. API 설정을 확인한 뒤 다시 생성할 수 있습니다.'
-              : report.failCode === 'expired_unstarted'
-                ? '시작 전에 작업이 만료되어 예약 예산을 해제했습니다. 다시 생성할 수 있습니다.'
-                : '전략 검증에 실패했습니다. 기존 입력은 다시 호출하지 않습니다. 데이터를 보완한 뒤 생성하세요.'}
-          </p>
-        )}
-        {report.status === 'uncertain' && (
+        {/* 실패·비용 미확정 — 문구는 failure-guide.ts 단일 출처(최신 시도 띠와 공유) */}
+        {(report.status === 'failed' || report.status === 'uncertain') && (
           <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10, flexWrap: 'wrap' }}>
-            <p role="alert" style={{ fontSize: 11.5, color: '#dc2626', margin: 0, flex: 1, minWidth: 200 }}>
-              생성 비용이 미확정 상태입니다. 중복 과금 방지를 위해 자동 재시도하지 않으며, 운영자 정산 후 상태가 갱신됩니다. 새로 생성하지 말고 ‘지금 확인’으로 최신 상태를 조회하세요.
+            <p role="alert" style={{ fontSize: 12, color: '#dc2626', margin: 0, flex: 1, minWidth: 200, lineHeight: 1.6 }}>
+              {failureGuide(report.status, report.failCode)}
             </p>
-            {onManualCheck && (
+            {report.status === 'uncertain' && onManualCheck && (
               <button type="button" className="btn btn-ghost" style={{ padding: '4px 10px', flexShrink: 0 }} disabled={manualChecking} onClick={onManualCheck} title="조회만 수행하며 과금되지 않습니다">
                 {manualChecking ? '확인 중…' : '지금 확인'}
               </button>
@@ -92,7 +86,7 @@ export function ReportHeader({ report, domainUrl, pollExhausted, onManualCheck, 
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
             {report.sourceStatus.map((s, i) => {
               const sm = SOURCE_STATUS_META[s.status] ?? { label: s.status, color: 'var(--sub)' };
-              const when = s.observedAt ? ` · ${formatDate(s.observedAt)}` : '';
+              const when = s.observedAt ? ` · ${formatKstDate(s.observedAt)}` : '';
               return (
                 <span
                   key={`${s.source}:${i}`}
