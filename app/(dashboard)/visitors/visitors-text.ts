@@ -48,7 +48,7 @@ const REACH_PROBLEM: Record<Exclude<ReachState, 'ok'>, string> = {
 export const reachProblem = (state: ReachState) => (state === 'ok' ? null : REACH_PROBLEM[state]);
 export const REACH_LIMITS = '로그인하려는 방문과 로그아웃 뒤 열리는 로그인 창도 포함합니다. 주소가 바뀌지 않는 회원가입 창은 잡히지 않습니다. 가입 완료 수가 아닙니다.';
 
-export const LOGIN_RETURN_LIMITS = 'GA4가 기록한 유입 출처로 나눈 값입니다. 실제 로그인 성공 수가 아니며 원인은 이 수치만으로 알 수 없습니다.';
+export const LOGIN_RETURN_LIMITS = 'GA4가 기록한 유입 출처로 나눈 값입니다. 실제 로그인 성공 수가 아닙니다. GA4는 직접 재방문에 그 사람의 이전 출처를 최대 90일 이어 붙이므로, 예전에 로그인 창에서 돌아온 사람이 나중에 직접 들어온 방문도 여기에 포함됩니다.';
 
 /** 'GA4 · host · 기간(n일, 한국 시간) · 직전 기간'. 성공한 블록이 없으면 host를 뺀다 */
 export function scopeLine(scope: VisitorScopeInfo, host: string | null): string {
